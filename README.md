@@ -106,7 +106,7 @@ Deploy `frontend` to Vercel or another static host:
 - Build command: `npm run build`
 - Output directory: `dist`
 - `VITE_API_ORIGIN=https://YOUR-ADMIN-API.onrender.com`
-- `VITE_WEBSITE_URL=https://ventrixcarrosai.vercel.app`
+- `VITE_WEBSITE_URL=https://www.ventrixcareeros.com`
 
 Then update the backend Render `ADMIN_ORIGINS` to the exact frontend deployment URL and redeploy.
 

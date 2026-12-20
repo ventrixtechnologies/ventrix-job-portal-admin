@@ -152,6 +152,11 @@ export async function demoRequest(path, { method = "GET", body } = {}, storedUse
   const [, coll, id] = m;
   const list = db[coll];
 
+  if (method === "GET" && coll === "users" && id) {
+    const u = user(id);
+    if (!u) fail("User not found.");
+    return { success: true, item: { ...u, signIn: [], profile: null, activity: null, applications: [] } };
+  }
   if (method === "GET") {
     const dto = { users: (x) => x, jobs: jobDto, applications: appDto, interviews: ivDto }[coll];
     return { success: true, items: list.slice().reverse().map(dto) };

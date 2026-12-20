@@ -249,7 +249,7 @@ const TONE = {
   rejected: "red", suspended: "red",
   closed: "gray", cancelled: "gray", withdrawn: "gray",
   applied: "blue", scheduled: "blue", interview: "blue",
-  admin: "purple"
+  admin: "purple", hire: "purple"
 };
 
 export function Badge({ value }) {

@@ -4,7 +4,8 @@
 // used for migrations: the main project owns the database structure. The only table
 // created by this project is "Interview" (run `npm run setup-db` once).
 // If you change User / Job / Application / Notification in the main project,
-// mirror the change here.
+// mirror the change here. The read-only models at the end of this file are
+// used for the user detail view and must also match the main project.
 
 generator client {
   provider = "prisma-client-js"
@@ -55,7 +56,7 @@ model User {
   id            String   @id @default(cuid())
   name          String
   email         String   @unique
-  passwordHash  String
+  passwordHash  String? // empty for Google / LinkedIn-only accounts
   role          UserRole @default(JOB_SEEKER)
   isActive      Boolean  @default(true)
   emailVerified Boolean  @default(false)
@@ -142,4 +143,86 @@ model EmailOtp {
   createdAt DateTime @default(now())
 
   @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------
+// Read-only views of job seeker data owned by the main project.
+// The admin panel never writes to these tables.
+// ---------------------------------------------------------------------
+
+model Profile {
+  id                String   @id
+  userId            String   @unique
+  phone             String?
+  location          String?
+  headline          String?
+  bio               String?  @db.Text
+  skills            Json?
+  education         String?  @db.Text
+  experience        String?  @db.Text
+  resumeUrl         String?
+  linkedinUrl       String?
+  portfolioUrl      String?
+  githubUrl         String?
+  profilePicture    String?
+  preferredRole     String?
+  preferredLocation String?
+  jobType           String?
+  completion        Int      @default(0)
+  updatedAt         DateTime
+}
+
+model OAuthAccount {
+  id        String   @id
+  userId    String
+  provider  String   @db.VarChar(32)
+  createdAt DateTime
+}
+
+model SavedJob {
+  id        String   @id
+  userId    String
+  jobId     String
+  createdAt DateTime
+}
+
+model Resume {
+  id         String   @id
+  userId     String
+  title      String
+  targetRole String?
+  updatedAt  DateTime
+}
+
+model ResumeAnalysis {
+  id         String   @id
+  userId     String
+  targetRole String
+  matchScore Int
+  createdAt  DateTime
+}
+
+model MockInterview {
+  id           String   @id
+  userId       String
+  role         String
+  overallScore Int?
+  status       String
+  createdAt    DateTime
+}
+
+model CoverLetter {
+  id     String @id
+  userId String
+}
+
+model CareerRoadmap {
+  id         String @id
+  userId     String
+  targetRole String
+}
+
+model SalaryInsight {
+  id     String @id
+  userId String
 }

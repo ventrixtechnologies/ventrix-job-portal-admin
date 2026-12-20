@@ -85,19 +85,34 @@ const INTERVIEW_STATUSES = ["SCHEDULED", "COMPLETED", "CANCELLED"];
 /* Response shapes                                                      */
 /* ------------------------------------------------------------------ */
 
+// Companies that post jobs from Ventrix Hire get a placeholder portal account
+// with an address like "hire-company-12@hire.invalid". They can't sign in.
+function isHireCompany(u) {
+  return /@hire\.invalid$/i.test(String(u.email || ""));
+}
+
 function userDto(u) {
   let status = "active";
   if (!u.isActive) status = "suspended";
   else if (!u.emailVerified) status = "pending";
 
+  const hire = isHireCompany(u);
+
   return {
     id: u.id,
     name: u.name,
-    email: u.email,
+    email: hire ? "" : u.email,
     role: ROLE_OUT[u.role] || "job-seeker",
-    status,
+    status: hire ? "hire" : status,
+    source: hire ? "ventrix-hire" : "website",
     createdAt: u.createdAt
   };
+}
+
+function skillList(value) {
+  return Array.isArray(value)
+    ? value.filter((s) => typeof s === "string" && s.trim()).slice(0, 50)
+    : [];
 }
 
 function isJobLive(job, now = new Date()) {
@@ -349,7 +364,132 @@ router.get("/users", wrap(async (req, res) => {
       isActive: true, emailVerified: true, createdAt: true
     }
   });
-  res.json({ success: true, items: users.map(userDto) });
+
+  const ids = users.map((u) => u.id);
+  const [profiles, appCounts, providers] = await Promise.all([
+    prisma.profile.findMany({
+      where: { userId: { in: ids } },
+      select: { userId: true, phone: true, location: true, headline: true, completion: true }
+    }),
+    prisma.application.groupBy({
+      by: ["userId"], where: { userId: { in: ids } }, _count: { _all: true }
+    }),
+    prisma.oAuthAccount.findMany({
+      where: { userId: { in: ids } }, select: { userId: true, provider: true }
+    })
+  ]);
+  const profileOf = new Map(profiles.map((p) => [p.userId, p]));
+  const appsOf = new Map(appCounts.map((g) => [g.userId, g._count._all]));
+
+  res.json({
+    success: true,
+    items: users.map((u) => {
+      const p = profileOf.get(u.id) || {};
+      return {
+        ...userDto(u),
+        phone: p.phone || "",
+        location: p.location || "",
+        headline: p.headline || "",
+        completion: p.completion || 0,
+        applications: appsOf.get(u.id) || 0,
+        signIn: [
+          ...new Set(providers.filter((x) => x.userId === u.id).map((x) => x.provider))
+        ].join(", ")
+      };
+    })
+  });
+}));
+
+// Everything the website knows about one user, for the admin "View" panel.
+router.get("/users/:id", wrap(async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.params.id },
+    select: {
+      id: true, name: true, email: true, role: true,
+      isActive: true, emailVerified: true, createdAt: true, updatedAt: true
+    }
+  });
+  if (!user) return fail(res, 404, "User not found.");
+
+  const userId = user.id;
+  const [
+    profile, providers, applications, savedJobs, resumes, analyses,
+    interviews, coverLetters, roadmaps, salaryReports, postedJobs
+  ] = await Promise.all([
+    prisma.profile.findUnique({ where: { userId } }),
+    prisma.oAuthAccount.findMany({ where: { userId }, select: { provider: true } }),
+    prisma.application.findMany({
+      where: { userId },
+      orderBy: { appliedAt: "desc" },
+      take: 20,
+      include: applicationInclude
+    }),
+    prisma.savedJob.count({ where: { userId } }),
+    prisma.resume.count({ where: { userId } }),
+    prisma.resumeAnalysis.findMany({
+      where: { userId }, orderBy: { createdAt: "desc" }, take: 1
+    }),
+    prisma.mockInterview.findMany({
+      where: { userId }, orderBy: { createdAt: "desc" },
+      select: { role: true, overallScore: true, status: true, createdAt: true }
+    }),
+    prisma.coverLetter.count({ where: { userId } }),
+    prisma.careerRoadmap.findMany({ where: { userId }, select: { targetRole: true } }),
+    prisma.salaryInsight.count({ where: { userId } }),
+    user.role === "COMPANY"
+      ? prisma.job.count({ where: { companyId: userId } })
+      : Promise.resolve(0)
+  ]);
+
+  const completed = interviews.filter((i) => i.status === "COMPLETED");
+  const latestScore = analyses[0] || null;
+
+  res.json({
+    success: true,
+    item: {
+      ...userDto(user),
+      emailVerified: user.emailVerified,
+      updatedAt: user.updatedAt,
+      signIn: [...new Set(providers.map((p) => p.provider))],
+      profile: profile
+        ? {
+            phone: profile.phone || "",
+            location: profile.location || "",
+            headline: profile.headline || "",
+            bio: profile.bio || "",
+            skills: skillList(profile.skills),
+            education: profile.education || "",
+            experience: profile.experience || "",
+            preferredRole: profile.preferredRole || "",
+            preferredLocation: profile.preferredLocation || "",
+            jobType: profile.jobType || "",
+            linkedinUrl: profile.linkedinUrl || "",
+            githubUrl: profile.githubUrl || "",
+            portfolioUrl: profile.portfolioUrl || "",
+            completion: profile.completion || 0,
+            updatedAt: profile.updatedAt
+          }
+        : null,
+      activity: {
+        applications: applications.length,
+        savedJobs,
+        resumes,
+        latestResumeScore: latestScore
+          ? { score: latestScore.matchScore, role: latestScore.targetRole, at: latestScore.createdAt }
+          : null,
+        mockInterviews: interviews.length,
+        mockInterviewsCompleted: completed.length,
+        bestInterviewScore: completed.reduce(
+          (best, i) => Math.max(best, i.overallScore || 0), 0
+        ) || null,
+        coverLetters,
+        roadmaps: roadmaps.map((r) => r.targetRole),
+        salaryReports,
+        postedJobs
+      },
+      applications: applications.map(applicationDto)
+    }
+  });
 }));
 
 router.post("/users", wrap(async (req, res) => {
@@ -393,6 +533,10 @@ async function loadManageableUser(req, res) {
   }
   if (user.role === "ADMIN") {
     fail(res, 403, "Administrator accounts can't be changed here.");
+    return null;
+  }
+  if (isHireCompany(user)) {
+    fail(res, 400, "This company is managed in Ventrix Hire. Change it there.");
     return null;
   }
   return user;
