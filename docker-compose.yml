@@ -1,0 +1,29 @@
+# Runs the admin API and the admin panel together.
+# The admin uses the job portal's existing database; it has no database of its own.
+#   1. cp backend/.env.example backend/.env   and fill it in
+#      (DATABASE_URL = the same URL the job portal uses,
+#       ADMIN_ORIGINS must include http://localhost:3001)
+#   2. docker compose up -d --build
+#   3. Create the admin login once:
+#        docker compose exec backend node create-admin.js
+# Admin panel: http://localhost:3001   Admin API: http://localhost:5001/health
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env
+    ports:
+      - "5001:5001"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_ORIGIN: ${VITE_API_ORIGIN:-http://localhost:5001}
+        VITE_WEBSITE_URL: ${VITE_WEBSITE_URL:-https://www.ventrixcareeros.com}
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+    depends_on:
+      - backend

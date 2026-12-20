@@ -70,6 +70,25 @@ Open `http://localhost:3001`.
 
 Set `VITE_API_ORIGIN=http://localhost:5001` in the frontend `.env`.
 
+## Run with Docker
+
+The admin has no database of its own: it uses the job portal's database.
+
+```bash
+cp backend/.env.example backend/.env   # fill in DATABASE_URL, ADMIN_JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
+                                       # and add http://localhost:3001 to ADMIN_ORIGINS
+docker compose up -d --build
+docker compose exec backend node create-admin.js   # first time only
+```
+
+Admin panel: `http://localhost:3001`. Admin API: `http://localhost:5001/health`.
+
+The backend image runs `scripts/setup-db.js` on every start. It only creates the
+admin's `Interview` table when it is missing, and never changes the portal's tables.
+
+On Render you can deploy the backend as a **Docker** service instead of Node:
+root directory `backend`, runtime Docker, the same environment variables as below.
+
 ## 3. Render backend deployment
 
 Create a Render **Web Service** for this project:
