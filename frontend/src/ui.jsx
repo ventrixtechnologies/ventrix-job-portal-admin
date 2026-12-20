@@ -249,7 +249,10 @@ const TONE = {
   rejected: "red", suspended: "red",
   closed: "gray", cancelled: "gray", withdrawn: "gray",
   applied: "blue", scheduled: "blue", interview: "blue",
-  admin: "purple", hire: "purple"
+  admin: "purple", hire: "purple",
+  // Ventrix Hire statuses
+  paid: "green", resolved: "green", open: "orange", in_progress: "blue",
+  failed: "red", refunded: "gray", inactive: "red", expired: "gray"
 };
 
 export function Badge({ value }) {

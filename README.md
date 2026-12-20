@@ -70,6 +70,22 @@ Open `http://localhost:3001`.
 
 Set `VITE_API_ORIGIN=http://localhost:5001` in the frontend `.env`.
 
+## Ventrix Hire (HR) data
+
+The switch at the top of the sidebar flips between **Job Portal** and **Ventrix Hire**.
+The Hire side shows companies, HR users, subscriptions, Razorpay payments, plans and
+support tickets. The admin server reads them from Hire's own admin API; it never
+connects to Hire's database.
+
+1. Create one random key:
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+2. On the **Hire** backend (Render), set `ADMIN_SERVICE_KEY` to that key.
+3. On the **admin** backend, set `HIRE_ADMIN_KEY` to the same key and
+   `HIRE_API_URL=https://ventrix-hire.onrender.com/api` (it must end in `/api`).
+
+Changes made from the admin panel are saved in Hire's activity log as
+"Admin panel: <your name>".
+
 ## Run with Docker
 
 The admin has no database of its own: it uses the job portal's database.
@@ -81,7 +97,8 @@ docker compose up -d --build
 docker compose exec backend node create-admin.js   # first time only
 ```
 
-Admin panel: `http://localhost:3001`. Admin API: `http://localhost:5001/health`.
+Admin panel: `http://localhost:3001`. Admin API: `http://localhost:5002/health`
+(port 5002 on your PC, so it doesn't clash with Ventrix Hire's Docker backend on 5001).
 
 The backend image runs `scripts/setup-db.js` on every start. It only creates the
 admin's `Interview` table when it is missing, and never changes the portal's tables.

@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import "./Admin.css";
 import {
   DEMO, api, clearSession, getToken, setUnauthorizedHandler
 } from "./adminApi.js";
 import AdminLogin from "./AdminLogin.jsx";
-import { WEBSITE_URL } from "./config.js";
+import { HIRE_APP_URL, WEBSITE_URL } from "./config.js";
 import { AdminUIProvider, c, initials } from "./ui.jsx";
 import {
   DashboardView, UsersView, JobsView, InterviewsView, ApplicationsView, SettingsView
 } from "./views.jsx";
+import {
+  HireDashboardView, HireCompaniesView, HireUsersView, HireSubscriptionsView,
+  HirePaymentsView, HirePlansView, HireSupportView
+} from "./hireViews.jsx";
 
 const PAGES = [
   { path: "dashboard", icon: "▤", name: "Dashboard", title: "Admin dashboard",
@@ -22,6 +26,46 @@ const PAGES = [
     sub: "See every application and update its hiring status." },
   { path: "settings", icon: "⚙", name: "Settings", title: "Settings", sub: "Manage your admin account and security." }
 ];
+
+// Ventrix Hire (HR app) pages live under /hire/...
+const HIRE_PAGES = [
+  { path: "hire/dashboard", icon: "▤", name: "Overview", title: "Ventrix Hire overview",
+    sub: "Companies, plans and revenue on the HR app." },
+  { path: "hire/companies", icon: "▣", name: "Companies", title: "Companies",
+    sub: "Every company that uses Ventrix Hire." },
+  { path: "hire/users", icon: "◉", name: "HR users", title: "HR users",
+    sub: "Recruiters, company admins and candidates on Ventrix Hire." },
+  { path: "hire/subscriptions", icon: "✓", name: "Subscriptions", title: "Subscriptions",
+    sub: "Which plan each company is on." },
+  { path: "hire/payments", icon: "₹", name: "Payments", title: "Payments",
+    sub: "Plan payments made through Razorpay." },
+  { path: "hire/plans", icon: "▤", name: "Plans", title: "Plans", sub: "Plans companies can buy." },
+  { path: "hire/support", icon: "?", name: "Support", title: "Support tickets",
+    sub: "Help requests from companies." },
+  { path: "settings", icon: "⚙", name: "Settings", title: "Settings", sub: "Manage your admin account and security." }
+];
+
+const SIDES = {
+  portal: { name: "Job Portal", pages: PAGES, home: "/dashboard" },
+  hire: { name: "Ventrix Hire", pages: HIRE_PAGES, home: "/hire/dashboard" }
+};
+const SIDE_KEY = "ventrixAdminSide";
+
+function SideSwitch({ side, onChange }) {
+  return (
+    <div className={c("side-switch")} role="tablist" aria-label="Choose which data to manage">
+      {Object.entries(SIDES).map(([key, s]) => (
+        <button
+          key={key} type="button" role="tab" aria-selected={side === key}
+          className={c(side === key ? "side-btn active" : "side-btn")}
+          onClick={() => onChange(key)}
+        >
+          {s.name}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function Logo() {
   return (
@@ -40,8 +84,26 @@ function Logo() {
 
 function AdminShell({ user, onLogout }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
-  const page = PAGES.find((p) => pathname === `/${p.path}`) || PAGES[0];
+
+  // Settings is shared, so it keeps whichever side was open last.
+  const [side, setSide] = useState(() =>
+    pathname.startsWith("/hire") || sessionStorage.getItem(SIDE_KEY) === "hire" ? "hire" : "portal"
+  );
+  useEffect(() => {
+    if (pathname.startsWith("/hire")) setSide("hire");
+    else if (pathname !== "/settings") setSide("portal");
+  }, [pathname]);
+  useEffect(() => { sessionStorage.setItem(SIDE_KEY, side); }, [side]);
+
+  const pages = SIDES[side].pages;
+  const page = pages.find((p) => pathname === `/${p.path}`) || pages[0];
+  const switchSide = (next) => {
+    if (next === side) return;
+    setSide(next);
+    navigate(SIDES[next].home);
+  };
 
   useEffect(() => { setMenuOpen(false); }, [pathname]);
   useEffect(() => { document.title = `${page.title} | VentrixCarros Admin`; }, [page]);
@@ -49,9 +111,10 @@ function AdminShell({ user, onLogout }) {
   return (
     <div className={c("admin-layout")}>
       <aside className={c(menuOpen ? "sidebar open" : "sidebar")}>
-        <Link to="/dashboard" className={c("sidebar-logo")} aria-label="Dashboard"><Logo /></Link>
+        <Link to={SIDES[side].home} className={c("sidebar-logo")} aria-label="Dashboard"><Logo /></Link>
+        <SideSwitch side={side} onChange={switchSide} />
         <ul className={c("sidebar-menu")}>
-          {PAGES.map((p) => (
+          {pages.map((p) => (
             <li key={p.path}>
               <NavLink
                 to={`/${p.path}`}
@@ -62,8 +125,12 @@ function AdminShell({ user, onLogout }) {
             </li>
           ))}
           <li className={c("menu-gap")}>
-            <a href={WEBSITE_URL} className={c("sidebar-link")} target="_blank" rel="noreferrer">
-              <span className={c("sidebar-icon")}>↗</span>View website
+            <a
+              href={side === "hire" ? HIRE_APP_URL : WEBSITE_URL}
+              className={c("sidebar-link")} target="_blank" rel="noreferrer"
+            >
+              <span className={c("sidebar-icon")}>↗</span>
+              {side === "hire" ? "View Ventrix Hire" : "View job portal"}
             </a>
           </li>
           <li>
@@ -107,6 +174,14 @@ function AdminShell({ user, onLogout }) {
           <Route path="interviews" element={<InterviewsView />} />
           <Route path="applications" element={<ApplicationsView />} />
           <Route path="settings" element={<SettingsView user={user} onLogout={onLogout} />} />
+          <Route path="hire" element={<Navigate to="/hire/dashboard" replace />} />
+          <Route path="hire/dashboard" element={<HireDashboardView />} />
+          <Route path="hire/companies" element={<HireCompaniesView />} />
+          <Route path="hire/users" element={<HireUsersView />} />
+          <Route path="hire/subscriptions" element={<HireSubscriptionsView />} />
+          <Route path="hire/payments" element={<HirePaymentsView />} />
+          <Route path="hire/plans" element={<HirePlansView />} />
+          <Route path="hire/support" element={<HireSupportView />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </main>

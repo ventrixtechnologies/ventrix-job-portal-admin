@@ -10,7 +10,7 @@ import {
 
 /* ---------- shared option lists ---------- */
 
-const RANGE_OPTS = [
+export const RANGE_OPTS = [
   ["all", "All time"], ["today", "Today"], ["7", "Last 7 days"],
   ["30", "Last 30 days"], ["90", "Last 90 days"]
 ];
@@ -29,9 +29,9 @@ const MODES = [["video", "Video"], ["phone", "Phone"], ["onsite", "On-site"]];
 
 /* ---------- generic list page (Users, Jobs, Applications, Interviews) ---------- */
 
-const searchFilter = (ph, keys) => ({ id: "q", type: "search", ph, keys });
-const selectFilter = (id, name, opts, key) => ({ id, type: "select", label: name, opts, key });
-const rangeFilter = (dateKey) => ({ id: "range", type: "select", label: "Date range", opts: RANGE_OPTS, dateKey });
+export const searchFilter = (ph, keys) => ({ id: "q", type: "search", ph, keys });
+export const selectFilter = (id, name, opts, key) => ({ id, type: "select", label: name, opts, key });
+export const rangeFilter = (dateKey) => ({ id: "range", type: "select", label: "Date range", opts: RANGE_OPTS, dateKey });
 
 function passes(filter, row, value) {
   if (filter.type === "search") {
@@ -42,7 +42,7 @@ function passes(filter, row, value) {
   return value === "all" || row[filter.key] === value;
 }
 
-async function mutate(ctx, action, successMessage) {
+export async function mutate(ctx, action, successMessage) {
   try {
     await action();
     ctx.ui.toast(successMessage);
@@ -52,7 +52,7 @@ async function mutate(ctx, action, successMessage) {
   }
 }
 
-function ListPage({ cfg }) {
+export function ListPage({ cfg }) {
   const ui = useAdminUI();
   const { rows, loading, error, reload } = useAdminList(cfg.path);
   const [vals, setVals] = useState(() =>

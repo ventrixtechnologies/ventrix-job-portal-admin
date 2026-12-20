@@ -8,7 +8,8 @@ COPY . .
 # They are public addresses, never secrets.
 ARG VITE_API_ORIGIN=http://localhost:5001
 ARG VITE_WEBSITE_URL=https://www.ventrixcareeros.com
-ENV VITE_API_ORIGIN=$VITE_API_ORIGIN VITE_WEBSITE_URL=$VITE_WEBSITE_URL
+ARG VITE_HIRE_APP_URL=https://ventrix-hire.vercel.app
+ENV VITE_API_ORIGIN=$VITE_API_ORIGIN VITE_WEBSITE_URL=$VITE_WEBSITE_URL VITE_HIRE_APP_URL=$VITE_HIRE_APP_URL
 RUN npm run build
 
 FROM nginx:1.27-alpine

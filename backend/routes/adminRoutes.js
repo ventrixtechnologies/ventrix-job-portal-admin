@@ -20,7 +20,7 @@ async function requireAdmin(req, res, next) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.auth.userId },
-      select: { id: true, role: true, isActive: true }
+      select: { id: true, name: true, role: true, isActive: true }
     });
 
     if (!user || !user.isActive || user.role !== "ADMIN") {
@@ -31,6 +31,7 @@ async function requireAdmin(req, res, next) {
     }
 
     req.adminId = user.id;
+    req.adminName = user.name;
     return next();
   } catch (error) {
     return next(error);
@@ -38,6 +39,9 @@ async function requireAdmin(req, res, next) {
 }
 
 router.use(authenticateAdminToken, requireAdmin);
+
+// Ventrix Hire (HR) data, read through Hire's own admin API.
+router.use("/hire", require("./hireRoutes"));
 
 const wrap = (handler) => (req, res, next) =>
   Promise.resolve(handler(req, res, next)).catch(next);

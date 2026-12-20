@@ -7,3 +7,7 @@ export const API_ORIGIN = (
 // Where the "View website" menu link goes.
 export const WEBSITE_URL =
   import.meta.env.VITE_WEBSITE_URL || "https://www.ventrixcareeros.com";
+
+// Where the "View Ventrix Hire" link goes
+export const HIRE_APP_URL =
+  import.meta.env.VITE_HIRE_APP_URL || "https://ventrix-hire.vercel.app";

@@ -147,6 +147,11 @@ export async function demoRequest(path, { method = "GET", body } = {}, storedUse
     return { success: true };
   }
   if (p === "/admin/dashboard") return dashboard(url.searchParams);
+  if (p.startsWith("/admin/hire/")) {
+    // Demo mode has no Ventrix Hire data; show empty pages instead of errors.
+    if (method !== "GET") fail("Ventrix Hire is not available in demo mode.");
+    return { success: true, connected: false, items: [], stats: {}, recentCompanies: [], recentPayments: [] };
+  }
   if (!m) fail("Route not found.");
 
   const [, coll, id] = m;

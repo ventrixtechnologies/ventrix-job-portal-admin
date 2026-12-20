@@ -6,7 +6,8 @@
 #   2. docker compose up -d --build
 #   3. Create the admin login once:
 #        docker compose exec backend node create-admin.js
-# Admin panel: http://localhost:3001   Admin API: http://localhost:5001/health
+# Port 5002 is used on your PC because Ventrix Hire's Docker backend already uses 5001.
+# Admin panel: http://localhost:3001   Admin API: http://localhost:5002/health
 
 services:
   backend:
@@ -14,14 +15,15 @@ services:
     restart: unless-stopped
     env_file: ./backend/.env
     ports:
-      - "5001:5001"
+      - "5002:5001"
 
   frontend:
     build:
       context: ./frontend
       args:
-        VITE_API_ORIGIN: ${VITE_API_ORIGIN:-http://localhost:5001}
+        VITE_API_ORIGIN: ${VITE_API_ORIGIN:-http://localhost:5002}
         VITE_WEBSITE_URL: ${VITE_WEBSITE_URL:-https://www.ventrixcareeros.com}
+        VITE_HIRE_APP_URL: ${VITE_HIRE_APP_URL:-https://ventrix-hire.vercel.app}
     restart: unless-stopped
     ports:
       - "3001:80"
