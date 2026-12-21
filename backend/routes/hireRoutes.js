@@ -149,11 +149,32 @@ router.get("/status", (req, res) => {
 });
 
 router.get("/dashboard", wrap(async (req, res) => {
-  const [dash, subs, pays] = await Promise.all([
+  const [dash, subs, pays, comps] = await Promise.all([
     hire(req, "/dashboard"),
     hire(req, "/subscriptions"),
-    hire(req, "/payments")
+    hire(req, "/payments"),
+    hire(req, "/companies")
   ]);
+
+  // New companies per month for the last 6 months (India time).
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const IST_MS = 330 * 60000;
+  const nowIst = new Date(Date.now() + IST_MS);
+  const companySeries = [];
+  for (let i = 5; i >= 0; i--) {
+    const y = nowIst.getUTCFullYear();
+    const m = nowIst.getUTCMonth() - i;
+    const from = Date.UTC(y, m, 1) - IST_MS;
+    const to = Date.UTC(y, m + 1, 1) - IST_MS;
+    const d = new Date(Date.UTC(y, m, 1));
+    companySeries.push({
+      label: `${MONTHS[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`,
+      value: (comps.companies || []).filter((c) => {
+        const t = new Date(pick(c, "createdAt", "created_at")).getTime();
+        return t >= from && t < to;
+      }).length
+    });
+  }
   res.json({
     success: true,
     stats: {
@@ -166,6 +187,18 @@ router.get("/dashboard", wrap(async (req, res) => {
       activeSubscriptions: subs.stats?.active || 0,
       cancelledSubscriptions: subs.stats?.cancelled || 0,
       expiredSubscriptions: subs.stats?.expired || 0
+    },
+    companySeries,
+    subscriptionStatus: {
+      active: subs.stats?.active || 0,
+      pending: subs.stats?.pending || 0,
+      cancelled: subs.stats?.cancelled || 0,
+      expired: subs.stats?.expired || 0
+    },
+    companyStatus: {
+      active: comps.stats?.activeCompanies || 0,
+      pending: comps.stats?.pendingCompanies || 0,
+      inactive: comps.stats?.inactiveCompanies || 0
     },
     recentCompanies: (dash.recentCompanies || []).map(companyDto),
     recentPayments: (pays.payments || []).slice(0, 5).map(paymentDto)

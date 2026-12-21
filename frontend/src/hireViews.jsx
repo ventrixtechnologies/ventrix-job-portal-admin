@@ -51,6 +51,20 @@ export function HireDashboardView() {
 
   const s = data?.stats || {};
   const v = (x) => (x === undefined || x === null ? "—" : num(x));
+  const series = data?.companySeries || [];
+  const maxBar = Math.max(1, ...series.map((p) => p.value));
+  const ps = data?.subscriptionStatus || {};
+  const planRows = [
+    ["Active", ps.active, "green"], ["Pending", ps.pending, "orange"],
+    ["Cancelled", ps.cancelled, "red"], ["Expired", ps.expired, "purple"]
+  ];
+  const maxPlan = Math.max(1, ...planRows.map((r) => Number(r[1]) || 0));
+  const cs = data?.companyStatus || {};
+  const companyRows = [
+    ["Verified (active)", cs.active, "green"], ["Pending approval", cs.pending, "orange"],
+    ["Inactive", cs.inactive, "red"]
+  ];
+  const maxCompany = Math.max(1, ...companyRows.map((r) => Number(r[1]) || 0));
 
   return (
     <>
@@ -65,6 +79,60 @@ export function HireDashboardView() {
         ["Cancelled plans", v(s.cancelledSubscriptions), "orange", "✕"],
         ["Expired plans", v(s.expiredSubscriptions), "red", "◷"]
       ]} />
+
+      <div className={c("two-col")}>
+        <section className={c("panel")}>
+          <div className={c("panel-header")}>
+            <div><h2>New companies</h2><p>Companies that joined Ventrix Hire each month.</p></div>
+          </div>
+          <div className={c("panel-body")}>
+            <div className={c("bars")}>
+              {series.some((p) => p.value > 0) ? (
+                series.map((p) => (
+                  <div key={p.label} className={c("bar")} title={`${p.label}: ${p.value}`}>
+                    <span className={c("bar-val")}>{p.value}</span>
+                    <div className={c("bar-track")}>
+                      <i style={{ height: `${Math.max(4, (p.value / maxBar) * 100)}%` }} />
+                    </div>
+                    <em>{p.label}</em>
+                  </div>
+                ))
+              ) : (
+                <div className={c("empty")} style={{ margin: "auto" }}>
+                  <strong>{loading ? "Loading…" : "No new companies in the last 6 months"}</strong>
+                  <p>The chart fills in as companies sign up.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+        <section className={c("panel")}>
+          <div className={c("panel-header")}>
+            <div><h2>Plan status</h2><p>Where company subscriptions stand now.</p></div>
+          </div>
+          <div className={c("panel-body")}>
+            {planRows.map(([name, value, tone]) => (
+              <div key={name} className={c("fun")}>
+                <div className={c("fun-top")}><span>{name}</span><strong>{v(value)}</strong></div>
+                <div className={c("fun-track")}>
+                  <i className={c(`fill-${tone}`)} style={{ width: `${((Number(value) || 0) / maxPlan) * 100}%` }} />
+                </div>
+              </div>
+            ))}
+            <div className={c("fun-top")} style={{ marginTop: 18 }}>
+              <span>Company verification</span>
+            </div>
+            {companyRows.map(([name, value, tone]) => (
+              <div key={name} className={c("fun")}>
+                <div className={c("fun-top")}><span>{name}</span><strong>{v(value)}</strong></div>
+                <div className={c("fun-track")}>
+                  <i className={c(`fill-${tone}`)} style={{ width: `${((Number(value) || 0) / maxCompany) * 100}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
 
       <div className={c("two-col")}>
         <section className={c("panel")}>

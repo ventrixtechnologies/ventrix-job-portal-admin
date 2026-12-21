@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import "./Admin.css";
 import {
@@ -46,20 +46,51 @@ const HIRE_PAGES = [
 ];
 
 const SIDES = {
-  portal: { name: "Job Portal", pages: PAGES, home: "/dashboard" },
-  hire: { name: "Ventrix Hire", pages: HIRE_PAGES, home: "/hire/dashboard" }
+  portal: { name: "Job Portal", brand: "Ventrix CareerOS", icon: "▣", pages: PAGES, home: "/dashboard" },
+  hire: { name: "Ventrix Hire", brand: "Ventrix Hire", icon: "◫", pages: HIRE_PAGES, home: "/hire/dashboard" }
 };
 const SIDE_KEY = "ventrixAdminSide";
 
 function SideSwitch({ side, onChange }) {
+  const wrapRef = useRef(null);
+  const [knob, setKnob] = useState(null);
+  const [moves, setMoves] = useState(0);
+
+  // Place the knob under the selected button, and again if the layout changes.
+  useLayoutEffect(() => {
+    const place = () => {
+      const btn = wrapRef.current?.querySelector(`[data-side="${side}"]`);
+      if (btn) setKnob({ x: btn.offsetLeft, w: btn.offsetWidth });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [side]);
+
+  const pick = (key) => {
+    if (key === side) return;
+    setMoves((n) => n + 1);
+    onChange(key);
+  };
+
   return (
-    <div className={c("side-switch")} role="tablist" aria-label="Choose which data to manage">
+    <div className={c("side-switch")} role="tablist" aria-label="Switch dashboard" ref={wrapRef}>
+      {knob && (
+        <span
+          className={c("side-knob")} aria-hidden="true"
+          style={{ transform: `translateX(${knob.x}px)`, width: knob.w }}
+        >
+          {/* Re-mounted on each move so the squash animation plays again. */}
+          <i key={moves} className={c(moves ? "side-knob-fill squash" : "side-knob-fill")} />
+        </span>
+      )}
       {Object.entries(SIDES).map(([key, s]) => (
         <button
-          key={key} type="button" role="tab" aria-selected={side === key}
+          key={key} type="button" role="tab" aria-selected={side === key} data-side={key}
           className={c(side === key ? "side-btn active" : "side-btn")}
-          onClick={() => onChange(key)}
+          onClick={() => pick(key)}
         >
+          <span className={c("side-icon")} aria-hidden="true">{s.icon}</span>
           {s.name}
         </button>
       ))}
@@ -112,7 +143,10 @@ function AdminShell({ user, onLogout }) {
     <div className={c("admin-layout")}>
       <aside className={c(menuOpen ? "sidebar open" : "sidebar")}>
         <Link to={SIDES[side].home} className={c("sidebar-logo")} aria-label="Dashboard"><Logo /></Link>
-        <SideSwitch side={side} onChange={switchSide} />
+        <div className={c("side-brand")}>
+          <strong>{SIDES[side].brand}</strong>
+          <span className={c("admin-tag")}>Admin</span>
+        </div>
         <ul className={c("sidebar-menu")}>
           {pages.map((p) => (
             <li key={p.path}>
@@ -151,6 +185,7 @@ function AdminShell({ user, onLogout }) {
               <p>{page.sub}</p>
             </div>
           </div>
+          <SideSwitch side={side} onChange={switchSide} />
           <div className={c("admin-user")}>
             <div className={c("admin-avatar")}>{initials(user.name || user.email)}</div>
             <div>
