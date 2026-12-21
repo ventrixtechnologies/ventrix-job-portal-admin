@@ -185,7 +185,52 @@
 
 .vc-admin .va-panel-actions{display:flex;flex-wrap:wrap;gap:10px}
 .vc-admin .va-detail-list dd a{color:var(--p);word-break:break-all}
-.vc-admin .va-side-switch{background:rgba(255,255,255,.08);border-radius:12px;display:grid;gap:4px;grid-template-columns:1fr 1fr;margin:0 0 18px;padding:4px}
-.vc-admin .va-side-btn{background:transparent;border:0;border-radius:9px;color:#cbd5e1;font-size:0.7rem;font-weight:800;padding:9px 6px;transition:background .15s,color .15s}
-.vc-admin .va-side-btn:hover{color:#fff}
-.vc-admin .va-side-btn.va-active{background:#fff;color:var(--dk);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.vc-admin .va-side-brand{align-items:center;border-bottom:1px solid rgba(255,255,255,.1);color:#fff;display:flex;gap:8px;justify-content:space-between;margin:-8px 0 16px;padding:0 6px 14px}
+.vc-admin .va-side-brand strong{font-size:0.8rem;letter-spacing:-.01em}
+.vc-admin .va-admin-tag{background:rgba(37,99,235,.22);border-radius:999px;color:#bfdbfe;font-size:0.6rem;font-weight:800;padding:3px 9px}
+.vc-admin .va-side-switch{background:var(--bg);border:1px solid var(--bd);border-radius:999px;display:inline-flex;flex-shrink:0;gap:4px;margin-left:auto;padding:4px;position:relative}
+.vc-admin .va-side-knob{bottom:4px;left:0;pointer-events:none;position:absolute;top:4px;transition:transform .42s cubic-bezier(.65,0,.35,1),width .42s cubic-bezier(.65,0,.35,1)}
+.vc-admin .va-side-knob-fill{background:#fff;border-radius:999px;box-shadow:0 2px 8px rgba(15,23,42,.12);display:block;height:100%;width:100%}
+/* Squash and stretch: the knob stretches while it slides, then lands round. */
+.vc-admin .va-side-knob-fill.va-squash{animation:va-squash .52s cubic-bezier(.3,.7,.4,1)}
+@keyframes va-squash{
+  0%{transform:scale(1,1)}
+  35%{transform:scale(1.28,.78)}
+  65%{transform:scale(.94,1.06)}
+  82%{transform:scale(1.03,.98)}
+  100%{transform:scale(1,1)}
+}
+.vc-admin .va-side-btn{align-items:center;background:transparent;border:0;border-radius:999px;color:var(--mu);display:inline-flex;font-size:0.7rem;font-weight:800;gap:7px;padding:8px 16px;position:relative;transition:color .25s;white-space:nowrap;z-index:1}
+.vc-admin .va-side-btn:hover{color:var(--dk)}
+.vc-admin .va-side-btn.va-active{color:var(--p)}
+@media(prefers-reduced-motion:reduce){.vc-admin .va-side-knob{transition:none}.vc-admin .va-side-knob-fill.va-squash{animation:none}}
+.vc-admin .va-side-icon{font-size:0.75rem}
+@media(max-width:760px){.vc-admin .va-admin-header{flex-wrap:wrap}.vc-admin .va-side-switch{margin-left:0;order:3;width:100%}.vc-admin .va-side-btn{flex:1;justify-content:center}.vc-admin .va-admin-user small{display:none}}
+
+/* ---------- Cyan theme (#00C1FB) for the page content ----------
+   The sidebar and the top bar keep their existing look: the colours below are
+   set on the main area and reset on the header. */
+.vc-admin .va-admin-main{--p:#00C1FB;--pd:#00a8dc;--pt:#0089b3;--dk:#0b2533;--tx:#24414f;--mu:#5b7383;--bg:#f2fbfe;--lb:#e0f7fe;--bd:#d7eef6;--pu:#00A3D9;--sh:0 8px 24px rgba(0,120,160,.08);background:var(--bg);min-height:100vh}
+.vc-admin .va-admin-header{--p:#2563eb;--pd:#1d4ed8;--dk:#111827;--tx:#344054;--mu:#667085;--bg:#f8fafc;--lb:#eff6ff;--bd:#e4e7ec;--pu:#7c3aed}
+/* Cyan is too light for text on white, so text and links use a deeper cyan. */
+.vc-admin .va-admin-main :focus-visible{outline-color:var(--pt)}
+.vc-admin .va-admin-main .va-link-btn,.vc-admin .va-admin-main .va-btn-light,.vc-admin .va-admin-main .va-small-button,.vc-admin .va-admin-main .va-detail-list dd a{color:var(--pt)}
+.vc-admin .va-admin-main .va-small-button.va-danger-button{color:var(--rd)}
+.vc-admin .va-admin-main .va-input:focus{box-shadow:0 0 0 3px rgba(0,193,251,.18)}
+.vc-admin .va-admin-main .va-btn-primary{background:var(--p);color:#04212f}
+.vc-admin .va-admin-main .va-btn-primary:hover:not(:disabled){background:var(--pd)}
+.vc-admin .va-admin-main .va-tone-blue{background:#d9f6ff;color:var(--pt)}
+.vc-admin .va-admin-main .va-tone-purple{background:#d6f1fb;color:#007da3}
+.vc-admin .va-admin-main .va-tone-green{background:#d1fae5;color:#059669}
+.vc-admin .va-admin-main .va-s-blue{background:#e0f7fe;color:#007da3}
+.vc-admin .va-admin-main .va-s-purple{background:#d6f1fb;color:#007da3}
+/* Stat cards: a coloured strip along the top, matching the icon. */
+.vc-admin .va-admin-main .va-stat-card{overflow:hidden;position:relative}
+.vc-admin .va-admin-main .va-stat-card::before{background:#00C1FB;content:"";height:4px;left:0;position:absolute;right:0;top:0}
+.vc-admin .va-admin-main .va-stat-card:has(.va-tone-purple)::before{background:#00A3D9}
+.vc-admin .va-admin-main .va-stat-card:has(.va-tone-green)::before{background:#10b981}
+.vc-admin .va-admin-main .va-stat-card:has(.va-tone-orange)::before{background:#f97316}
+.vc-admin .va-admin-main .va-stat-card:has(.va-tone-red)::before{background:#ef4444}
+.vc-admin .va-admin-main .va-bar-track i{opacity:1}
+.vc-admin .va-admin-main .va-fill-green{background:#10b981}
+.vc-admin .va-admin-main th{background:#eafaff}
