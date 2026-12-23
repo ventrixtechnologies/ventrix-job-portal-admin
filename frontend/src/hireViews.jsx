@@ -288,6 +288,9 @@ const verificationsCfg = {
     ["Requests", num(r.length), "purple", "▣"]
   ],
   cols: (ctx) => [
+    { h: "Logo", render: (x) => x.logo
+      ? <img src={x.logo} alt="" style={{ width: 36, height: 36, objectFit: "contain", borderRadius: 8 }} />
+      : "—" },
     { h: "Company", render: (x) => <PersonCell name={x.name} email={x.hrEmail || x.email} /> },
     { h: "State", render: (x) => x.state || "—" },
     { h: "GSTIN / Udyam", render: (x) => x.gstin || x.udyam || "—" },
@@ -298,6 +301,9 @@ const verificationsCfg = {
       <Actions>
         <ActionButton onClick={() => ctx.open((close) => (
           <DetailModal title="Verification details" onClose={close} rows={[
+            ["Logo", x.logo
+              ? <img key="logo" src={x.logo} alt={`${x.name} logo`} style={{ maxWidth: 120, maxHeight: 80, objectFit: "contain" }} />
+              : "—"],
             ["Company", x.name], ["HR", `${x.hrName || "—"} (${x.hrEmail || "—"})`],
             ["Website", x.website || "—"], ["State", x.state || "—"],
             ["GSTIN", x.gstin || "—"], ["Udyam number", x.udyam || "—"],

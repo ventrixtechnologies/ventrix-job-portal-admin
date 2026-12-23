@@ -303,6 +303,7 @@ function verificationDto(v) {
     email: v.companyEmail || "",
     website: v.website || "",
     location: v.location || "",
+    logo: typeof v.logo === "string" && v.logo.startsWith("data:image/") ? v.logo : "",
     hrName: v.hrName || "",
     hrEmail: v.hrEmail || "",
     state: v.stateName || "",
