@@ -12,7 +12,7 @@ import {
 } from "./views.jsx";
 import {
   HireDashboardView, HireCompaniesView, HireUsersView, HireSubscriptionsView,
-  HirePaymentsView, HirePlansView, HireSupportView
+  HirePaymentsView, HirePlansView, HireSupportView, HireVerificationsView
 } from "./hireViews.jsx";
 
 const PAGES = [
@@ -33,6 +33,8 @@ const HIRE_PAGES = [
     sub: "Companies, plans and revenue on the HR app." },
   { path: "hire/companies", icon: "▣", name: "Companies", title: "Companies",
     sub: "Every company that uses Ventrix Hire." },
+  { path: "hire/verifications", icon: "◈", name: "Verifications", title: "Company verification",
+    sub: "Approve companies before they can pay." },
   { path: "hire/users", icon: "◉", name: "HR users", title: "HR users",
     sub: "Recruiters, company admins and candidates on Ventrix Hire." },
   { path: "hire/subscriptions", icon: "✓", name: "Subscriptions", title: "Subscriptions",
@@ -212,6 +214,7 @@ function AdminShell({ user, onLogout }) {
           <Route path="hire" element={<Navigate to="/hire/dashboard" replace />} />
           <Route path="hire/dashboard" element={<HireDashboardView />} />
           <Route path="hire/companies" element={<HireCompaniesView />} />
+          <Route path="hire/verifications" element={<HireVerificationsView />} />
           <Route path="hire/users" element={<HireUsersView />} />
           <Route path="hire/subscriptions" element={<HireSubscriptionsView />} />
           <Route path="hire/payments" element={<HirePaymentsView />} />

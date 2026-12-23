@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { api } from "./adminApi.js";
 import {
   c, label, num, fmtDate, fmtDateTime,
-  Badge, PersonCell, StatCards, ErrorBanner, DataTable, Actions, ActionButton, DetailModal
+  Badge, PersonCell, StatCards, ErrorBanner, DataTable, Actions, ActionButton, DetailModal, FormModal
 } from "./ui.jsx";
 import { ListPage, mutate, searchFilter, selectFilter, rangeFilter } from "./views.jsx";
 
@@ -222,6 +222,110 @@ const companiesCfg = {
   ]
 };
 export const HireCompaniesView = () => <ListPage cfg={companiesCfg} />;
+
+/* ---------- Company verification ---------- */
+
+// Official portals where an admin can confirm a registration by hand.
+const GST_PORTAL = "https://services.gst.gov.in/services/searchtp";
+const UDYAM_PORTAL = "https://udyamregistration.gov.in/Udyam_Verify.aspx";
+
+const VERIFY_STATUS = [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"]];
+const METHOD_LABEL = { gstin: "GSTIN (automatic)", udyam: "Udyam (manual)", admin: "Approved by admin", legacy: "Existing company" };
+
+function copyAndOpen(ctx, value, url) {
+  if (navigator.clipboard && value) navigator.clipboard.writeText(value).catch(() => {});
+  window.open(url, "_blank", "noopener,noreferrer");
+  if (value) ctx.ui.toast(`${value} copied. Paste it on the portal.`);
+}
+
+async function approveCompany(ctx, x) {
+  const ok = await ctx.ui.confirm({
+    title: `Approve ${x.name}?`,
+    message: "They'll get an email saying they can now choose a plan and pay.",
+    label: "Approve"
+  });
+  if (!ok) return;
+  mutate(ctx, () => api(`/admin/hire/verifications/${x.companyId}`, {
+    method: "PATCH", body: { status: "approved" }
+  }), `${x.name} approved`);
+}
+
+function rejectCompany(ctx, x) {
+  ctx.open((close) => (
+    <FormModal
+      title={`Reject ${x.name}?`}
+      intro="The company gets an email with this reason and can submit its details again."
+      submit="Reject"
+      fields={[{
+        name: "note", label: "Reason (shown to the company)", type: "textarea", full: true,
+        required: true, max: 500, ph: "e.g. We couldn't find this Udyam number on the Udyam portal."
+      }]}
+      onClose={close}
+      onSubmit={async (data) => {
+        await api(`/admin/hire/verifications/${x.companyId}`, {
+          method: "PATCH", body: { status: "rejected", note: data.note }
+        });
+        ctx.ui.toast(`${x.name} rejected`);
+        await ctx.reload(true);
+      }}
+    />
+  ));
+}
+
+const verificationsCfg = {
+  path: "/admin/hire/verifications", noun: "verification requests", heading: "Company verification",
+  hint: "Companies must be verified before they can pay. GSTINs that pass the checks are approved automatically; Udyam numbers need you to check them on the Udyam portal.",
+  emptyText: "Requests appear here when new companies sign up.",
+  filters: [
+    searchFilter("Search company, HR, GSTIN or Udyam", ["name", "email", "hrName", "hrEmail", "gstin", "udyam"]),
+    statusFilter(VERIFY_STATUS),
+    rangeFilter("createdAt")
+  ],
+  stats: (r) => [
+    ["Waiting for you", num(r.filter((x) => x.status === "pending").length), "orange", "◷"],
+    ["Approved", num(r.filter((x) => x.status === "approved").length), "green", "✓"],
+    ["Rejected", num(r.filter((x) => x.status === "rejected").length), "red", "✕"],
+    ["Requests", num(r.length), "purple", "▣"]
+  ],
+  cols: (ctx) => [
+    { h: "Company", render: (x) => <PersonCell name={x.name} email={x.hrEmail || x.email} /> },
+    { h: "State", render: (x) => x.state || "—" },
+    { h: "GSTIN / Udyam", render: (x) => x.gstin || x.udyam || "—" },
+    { h: "Checked by", render: (x) => METHOD_LABEL[x.method] || label(x.method) },
+    { h: "Submitted", render: (x) => fmtDate(x.createdAt) },
+    { h: "Status", render: (x) => <Badge value={x.status} /> },
+    { h: "Actions", render: (x) => (
+      <Actions>
+        <ActionButton onClick={() => ctx.open((close) => (
+          <DetailModal title="Verification details" onClose={close} rows={[
+            ["Company", x.name], ["HR", `${x.hrName || "—"} (${x.hrEmail || "—"})`],
+            ["Website", x.website || "—"], ["State", x.state || "—"],
+            ["GSTIN", x.gstin || "—"], ["Udyam number", x.udyam || "—"],
+            ["PAN in GSTIN", x.checks?.gstin?.pan || "—"],
+            ["PAN holder type", x.checks?.gstin?.panHolder || "—"],
+            ["Checked by", METHOD_LABEL[x.method] || label(x.method)],
+            ["Status", <Badge key="s" value={x.status} />],
+            ["Reason", x.note || "—"],
+            ["Reviewed", x.reviewedAt ? `${x.reviewedBy || "Admin"}, ${fmtDateTime(x.reviewedAt)}` : "—"]
+          ]} />
+        ))}>View</ActionButton>
+        {x.udyam && (
+          <ActionButton onClick={() => copyAndOpen(ctx, x.udyam, UDYAM_PORTAL)}>Check Udyam</ActionButton>
+        )}
+        {x.gstin && (
+          <ActionButton onClick={() => copyAndOpen(ctx, x.gstin, GST_PORTAL)}>Check GST</ActionButton>
+        )}
+        {x.status !== "approved" && (
+          <ActionButton onClick={() => approveCompany(ctx, x)}>Approve</ActionButton>
+        )}
+        {x.status !== "rejected" && (
+          <ActionButton danger onClick={() => rejectCompany(ctx, x)}>Reject</ActionButton>
+        )}
+      </Actions>
+    ) }
+  ]
+};
+export const HireVerificationsView = () => <ListPage cfg={verificationsCfg} />;
 
 /* ---------- HR users ---------- */
 

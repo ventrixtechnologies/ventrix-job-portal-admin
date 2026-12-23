@@ -293,6 +293,54 @@ router.patch("/support/:id", wrap(async (req, res) => {
 }));
 
 // Errors from Hire carry a status; show their message instead of a generic one.
+/* ---------- Company verification (GSTIN / Udyam) ---------- */
+
+function verificationDto(v) {
+  return {
+    id: v.companyId,
+    companyId: v.companyId,
+    name: v.companyName || "",
+    email: v.companyEmail || "",
+    website: v.website || "",
+    location: v.location || "",
+    hrName: v.hrName || "",
+    hrEmail: v.hrEmail || "",
+    state: v.stateName || "",
+    gstin: v.gstin || "",
+    udyam: v.udyamNumber || "",
+    method: v.method || "",
+    status: v.status || "pending",
+    checks: v.checks || null,
+    note: v.note || "",
+    reviewedBy: v.reviewedBy || "",
+    reviewedAt: v.reviewedAt || null,
+    createdAt: v.submittedAt || null
+  };
+}
+
+router.get("/verifications", wrap(async (req, res) => {
+  const data = await hire(req, "/company-verifications");
+  res.json({ success: true, items: (data.verifications || []).map(verificationDto) });
+}));
+
+router.patch("/verifications/:companyId", wrap(async (req, res) => {
+  const id = idParam(req.params.companyId);
+  const status = req.body?.status;
+  const note = String(req.body?.note || "").trim().slice(0, 500);
+  if (!id) return fail(res, 400, "Invalid company.");
+  if (!["approved", "rejected"].includes(status)) {
+    return fail(res, 400, "Status must be approved or rejected.");
+  }
+  if (status === "rejected" && !note) {
+    return fail(res, 400, "Add a short reason so the company knows what to fix.");
+  }
+  const data = await hire(req, `/company-verifications/${id}`, {
+    method: "PATCH",
+    body: { status, note }
+  });
+  res.json({ success: true, item: data.verification });
+}));
+
 router.use((error, req, res, next) => {
   if (!error.status) return next(error);
   if (error.cause) console.error("Ventrix Hire request failed:", error.cause.message);
