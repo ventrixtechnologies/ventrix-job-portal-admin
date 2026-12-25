@@ -221,11 +221,15 @@ router.patch("/companies/:id", wrap(async (req, res) => {
   res.json({ success: true, item: companyDto(data.company || {}) });
 }));
 
+// HR team accounts only. Candidates on Hire are job seekers from the job portal,
+// so they are managed on the Job Portal side.
+const HR_ROLES = new Set(["recruiter", "company_admin", "telecaller", "admin"]);
+
 router.get("/users", wrap(async (req, res) => {
   const data = await hire(req, "/users");
   res.json({
     success: true,
-    items: (data.users || []).map((u) => ({
+    items: (data.users || []).filter((u) => HR_ROLES.has(u.role)).map((u) => ({
       id: u.id,
       name: u.name || "",
       email: u.email || "",
@@ -236,6 +240,13 @@ router.get("/users", wrap(async (req, res) => {
   });
 }));
 
+router.delete("/users/:id", wrap(async (req, res) => {
+  const id = idParam(req.params.id);
+  if (!id) return fail(res, 400, "Invalid user.");
+  await hire(req, `/users/${id}`, { method: "DELETE" });
+  res.json({ success: true });
+}));
+
 router.get("/subscriptions", wrap(async (req, res) => {
   const data = await hire(req, "/subscriptions");
   res.json({ success: true, items: (data.subscriptions || []).map(subscriptionDto) });
@@ -243,13 +254,27 @@ router.get("/subscriptions", wrap(async (req, res) => {
 
 router.patch("/subscriptions/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
-  const status = req.body?.status;
   if (!id) return fail(res, 400, "Invalid subscription.");
-  if (!["active", "cancelled", "expired", "pending"].includes(status)) {
-    return fail(res, 400, "Choose a valid subscription status.");
+  const body = {};
+  if (req.body?.status !== undefined) {
+    if (!["active", "cancelled", "expired", "pending"].includes(req.body.status)) {
+      return fail(res, 400, "Choose a valid subscription status.");
+    }
+    body.status = req.body.status;
   }
-  const data = await hire(req, `/subscriptions/${id}`, { method: "PATCH", body: { status } });
-  res.json({ success: true, item: data.subscription ? { id, status: data.subscription.status } : { id, status } });
+  if (req.body?.planId !== undefined) {
+    const planId = idParam(req.body.planId);
+    if (!planId) return fail(res, 400, "Choose a valid plan.");
+    body.plan_id = planId;
+  }
+  if (req.body?.endsAt) {
+    const endsAt = new Date(req.body.endsAt);
+    if (Number.isNaN(endsAt.getTime())) return fail(res, 400, "Enter a valid end date.");
+    body.ends_at = endsAt.toISOString();
+  }
+  if (!Object.keys(body).length) return fail(res, 400, "There is nothing to update.");
+  const data = await hire(req, `/subscriptions/${id}`, { method: "PATCH", body });
+  res.json({ success: true, item: data.subscription ? subscriptionDto(data.subscription) : { id } });
 }));
 
 router.get("/payments", wrap(async (req, res) => {
@@ -265,6 +290,8 @@ router.get("/plans", wrap(async (req, res) => {
       id: p.id,
       name: p.name || "",
       slug: p.slug || "",
+      description: p.description || "",
+      features: Array.isArray(p.features) ? p.features : [],
       price: money(p.price),
       currency: p.currency || "INR",
       billing: p.billing_cycle || "",
@@ -274,6 +301,46 @@ router.get("/plans", wrap(async (req, res) => {
       createdAt: pick(p, "createdAt", "created_at")
     }))
   });
+}));
+
+router.patch("/plans/:id", wrap(async (req, res) => {
+  const id = idParam(req.params.id);
+  if (!id) return fail(res, 400, "Invalid plan.");
+  const b = req.body || {};
+  const body = {};
+  if (b.name !== undefined) {
+    const name = String(b.name || "").trim();
+    if (!name) return fail(res, 400, "Plan name cannot be empty.");
+    body.name = name.slice(0, 100);
+  }
+  if (b.description !== undefined) body.description = String(b.description || "").slice(0, 1000);
+  if (b.price !== undefined) {
+    const price = Number(b.price);
+    if (!Number.isFinite(price) || price < 0) return fail(res, 400, "Enter a valid price.");
+    body.price = price;
+  }
+  if (b.billing !== undefined) {
+    if (!["monthly", "yearly"].includes(b.billing)) return fail(res, 400, "Billing must be monthly or yearly.");
+    body.billing_cycle = b.billing;
+  }
+  for (const [from, to] of [["maxJobs", "max_active_jobs"], ["maxUsers", "max_users"]]) {
+    if (b[from] !== undefined && b[from] !== "") {
+      const value = Number(b[from]);
+      if (!Number.isInteger(value) || value < -1) return fail(res, 400, "Limits must be whole numbers (-1 = unlimited).");
+      body[to] = value;
+    }
+  }
+  if (b.features !== undefined) {
+    const list = Array.isArray(b.features) ? b.features : String(b.features || "").split("\n");
+    body.features = list.map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+  }
+  if (b.status !== undefined) {
+    if (!["active", "inactive"].includes(b.status)) return fail(res, 400, "Status must be active or inactive.");
+    body.is_active = b.status === "active";
+  }
+  if (!Object.keys(body).length) return fail(res, 400, "There is nothing to update.");
+  const data = await hire(req, `/plans/${id}`, { method: "PATCH", body });
+  res.json({ success: true, item: data.plan || { id } });
 }));
 
 router.get("/support", wrap(async (req, res) => {

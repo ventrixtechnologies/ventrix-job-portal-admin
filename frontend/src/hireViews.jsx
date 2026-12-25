@@ -337,12 +337,22 @@ export const HireVerificationsView = () => <ListPage cfg={verificationsCfg} />;
 
 const HIRE_ROLES = [
   ["recruiter", "Recruiter"], ["company_admin", "Company admin"],
-  ["candidate", "Candidate"], ["admin", "Admin"]
+  ["telecaller", "Telecaller"], ["admin", "Admin"]
 ];
+
+async function deleteHireUser(ctx, x) {
+  const ok = await ctx.ui.confirm({
+    title: "Delete this user?",
+    message: `${x.name || x.email} will be permanently removed from the Ventrix Hire database. This cannot be undone.`,
+    label: "Delete user", danger: true
+  });
+  if (!ok) return;
+  mutate(ctx, () => api(`/admin/hire/users/${x.id}`, { method: "DELETE" }), "User deleted");
+}
 
 const usersCfg = {
   path: "/admin/hire/users", noun: "users", heading: "Ventrix Hire users",
-  hint: "Recruiters and company admins, plus candidates who applied from the job portal.",
+  hint: "Recruiters and company admins on Ventrix Hire. Job seekers are on the Job Portal side.",
   emptyText: "Users appear here after they sign up on Ventrix Hire.",
   filters: [
     searchFilter("Search name, email or company", ["name", "email", "company"]),
@@ -353,13 +363,20 @@ const usersCfg = {
     ["Users", num(r.length), "blue", "◉"],
     ["Recruiters", num(r.filter((x) => x.role === "recruiter").length), "purple", "▣"],
     ["Company admins", num(r.filter((x) => x.role === "company_admin").length), "blue", "◉"],
-    ["Candidates", num(r.filter((x) => x.role === "candidate").length), "green", "◉", "from the job portal"]
+    ["Companies", num(new Set(r.map((x) => x.company).filter(Boolean)).size), "green", "▣"]
   ],
-  cols: () => [
+  cols: (ctx) => [
     { h: "Name", render: (x) => <PersonCell name={x.name} email={x.email} /> },
     { h: "Role", render: (x) => label(x.role) },
     { h: "Company", render: (x) => x.company || "—" },
-    { h: "Joined", render: (x) => fmtDate(x.createdAt) }
+    { h: "Joined", render: (x) => fmtDate(x.createdAt) },
+    { h: "Actions", render: (x) => (
+      <Actions>
+        {x.role !== "admin" && (
+          <ActionButton danger onClick={() => deleteHireUser(ctx, x)}>Delete</ActionButton>
+        )}
+      </Actions>
+    ) }
   ]
 };
 export const HireUsersView = () => <ListPage cfg={usersCfg} />;
@@ -367,6 +384,56 @@ export const HireUsersView = () => <ListPage cfg={usersCfg} />;
 /* ---------- Subscriptions ---------- */
 
 const SUB_STATUS = [["active", "Active"], ["pending", "Pending"], ["cancelled", "Cancelled"], ["expired", "Expired"]];
+
+const dateInput = (value) => {
+  const d = value ? new Date(value) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : "";
+};
+
+async function changeSubscriptionPlan(ctx, x) {
+  let plans = [];
+  try {
+    const data = await api("/admin/hire/plans");
+    plans = data.items || [];
+  } catch (error) {
+    ctx.ui.toast(error.message, "error");
+    return;
+  }
+  if (!plans.length) {
+    ctx.ui.toast("Create a plan first.", "error");
+    return;
+  }
+  ctx.open((close) => (
+    <FormModal
+      title={`Change plan for ${x.company || "this company"}`}
+      submit="Save" onClose={close}
+      intro="The company moves to the new plan straight away. No payment is taken or refunded."
+      values={{
+        planId: String(plans.find((p) => p.name === x.plan)?.id || plans[0].id),
+        endsAt: dateInput(x.endsAt),
+        status: x.status
+      }}
+      fields={[
+        { name: "planId", label: "Plan", type: "select", full: true,
+          options: plans.map((p) => [String(p.id), `${p.name} · ${rupees(p.price, p.currency)} / ${p.billing || "month"}`]) },
+        { name: "endsAt", label: "Plan ends on", type: "date" },
+        { name: "status", label: "Status", type: "select", options: SUB_STATUS }
+      ]}
+      onSubmit={async (d) => {
+        await api(`/admin/hire/subscriptions/${x.id}`, {
+          method: "PATCH",
+          body: {
+            planId: Number(d.planId),
+            status: d.status,
+            ...(d.endsAt ? { endsAt: `${d.endsAt}T23:59:59+05:30` } : {})
+          }
+        });
+        ctx.ui.toast("Plan changed");
+        await ctx.reload(true);
+      }}
+    />
+  ));
+}
 
 const subscriptionsCfg = {
   path: "/admin/hire/subscriptions", noun: "subscriptions", heading: "Plan subscriptions",
@@ -396,6 +463,7 @@ const subscriptionsCfg = {
     { h: "Status", render: (x) => <Badge value={x.status} /> },
     { h: "Actions", render: (x) => (
       <Actions>
+        <ActionButton onClick={() => changeSubscriptionPlan(ctx, x)}>Change plan</ActionButton>
         {x.status === "active" ? (
           <ActionButton danger onClick={() => setStatus(ctx, {
             path: `/admin/hire/subscriptions/${x.id}`, name: `${x.company}'s ${x.plan} plan`,
@@ -472,15 +540,61 @@ const plansCfg = {
     ["Plans", num(r.length), "blue", "▤"],
     ["Active", num(r.filter((x) => x.status === "active").length), "green", "✓"]
   ],
-  cols: () => [
+  cols: (ctx) => [
     { h: "Plan", render: (x) => <PersonCell name={x.name} email={x.slug} /> },
     { h: "Price", render: (x) => `${rupees(x.price, x.currency)}${x.billing ? ` / ${x.billing}` : ""}` },
     { h: "Active jobs", render: (x) => limit(x.maxJobs) },
     { h: "HR users", render: (x) => limit(x.maxUsers) },
-    { h: "Status", render: (x) => <Badge value={x.status} /> }
+    { h: "Status", render: (x) => <Badge value={x.status} /> },
+    { h: "Actions", render: (x) => (
+      <Actions>
+        <ActionButton onClick={() => editPlan(ctx, x)}>Edit</ActionButton>
+      </Actions>
+    ) }
   ]
 };
 export const HirePlansView = () => <ListPage cfg={plansCfg} />;
+
+function editPlan(ctx, x) {
+  ctx.open((close) => (
+    <FormModal
+      title={`Edit ${x.name}`} submit="Save plan" onClose={close}
+      intro="A new price applies to the next payment. Companies that already paid keep their current period."
+      values={{
+        name: x.name,
+        price: x.price,
+        billing: x.billing || "monthly",
+        maxJobs: x.maxJobs ?? -1,
+        maxUsers: x.maxUsers ?? -1,
+        status: x.status,
+        description: x.description,
+        features: (x.features || []).join("\n")
+      }}
+      fields={[
+        { name: "name", label: "Plan name", required: true, maxLength: 100 },
+        { name: "price", label: "Price (₹)", type: "number", required: true, min: 0, step: "0.01" },
+        { name: "billing", label: "Billing", type: "select", options: [["monthly", "Monthly"], ["yearly", "Yearly"]] },
+        { name: "status", label: "Status", type: "select", options: [["active", "Active (on sale)"], ["inactive", "Inactive (hidden)"]] },
+        { name: "maxJobs", label: "Active jobs limit (-1 = unlimited)", type: "number", min: -1, step: "1" },
+        { name: "maxUsers", label: "HR users limit (-1 = unlimited)", type: "number", min: -1, step: "1" },
+        { name: "description", label: "Description", type: "textarea", full: true, max: 1000 },
+        { name: "features", label: "Features (one per line)", type: "textarea", full: true, max: 4000 }
+      ]}
+      onSubmit={async (d) => {
+        await api(`/admin/hire/plans/${x.id}`, {
+          method: "PATCH",
+          body: {
+            ...d,
+            price: Number(d.price),
+            features: d.features.split("\n").map((f) => f.trim()).filter(Boolean)
+          }
+        });
+        ctx.ui.toast("Plan saved");
+        await ctx.reload(true);
+      }}
+    />
+  ));
+}
 
 /* ---------- Support ---------- */
 

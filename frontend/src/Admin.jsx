@@ -18,7 +18,7 @@ import {
 const PAGES = [
   { path: "dashboard", icon: "▤", name: "Dashboard", title: "Admin dashboard",
     sub: "Track users, jobs, interviews, applications, and hiring results." },
-  { path: "users", icon: "◉", name: "Users", title: "Users", sub: "Manage job seekers and employers." },
+  { path: "users", icon: "◉", name: "Users", title: "Job portal users", sub: "Job seekers and employers on the job portal." },
   { path: "jobs", icon: "⌕", name: "Jobs", title: "Jobs", sub: "Edit, close, reopen, or remove job listings." },
   { path: "interviews", icon: "◉", name: "Interviews", title: "Interviews",
     sub: "Schedule interviews and track completed and cancelled ones." },

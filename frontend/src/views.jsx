@@ -281,13 +281,13 @@ export function DashboardView() {
 /* ---------- Users ---------- */
 
 const usersCfg = {
-  path: "/admin/users", noun: "users", heading: "Website users",
-  hint: "Manage job seekers and employers.", headerBtn: "Add user",
+  path: "/admin/users", noun: "users", heading: "Job portal users",
+  hint: "Job seekers and employers on the job portal. Ventrix Hire users are on the Hire side.", headerBtn: "Add user",
   emptyText: "Job seekers and employers appear here after they register.",
   filters: [
     searchFilter("Search name, email, phone or location", ["name", "email", "phone", "location", "headline"]),
     selectFilter("role", "User role", [["all", "All roles"], ...ROLES, ["admin", "Admin"]], "role"),
-    selectFilter("status", "Status", [["all", "All statuses"], ["active", "Active"], ["pending", "Pending"], ["suspended", "Suspended"], ["hire", "Ventrix Hire companies"]], "status"),
+    selectFilter("status", "Status", [["all", "All statuses"], ["active", "Active"], ["pending", "Pending"], ["suspended", "Suspended"]], "status"),
     rangeFilter("createdAt")
   ],
   stats: (r) => [

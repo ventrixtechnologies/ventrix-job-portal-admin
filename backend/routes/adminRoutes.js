@@ -360,7 +360,9 @@ router.get("/dashboard", wrap(async (req, res) => {
 /* ------------------------------------------------------------------ */
 
 router.get("/users", wrap(async (req, res) => {
+  // Job portal accounts only: companies copied in from Ventrix Hire are managed on the Hire side.
   const users = await prisma.user.findMany({
+    where: { NOT: { email: { endsWith: "@hire.invalid" } } },
     orderBy: { createdAt: "desc" },
     take: LIST_LIMIT,
     select: {
