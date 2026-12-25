@@ -387,7 +387,10 @@ const SUB_STATUS = [["active", "Active"], ["pending", "Pending"], ["cancelled", 
 
 const dateInput = (value) => {
   const d = value ? new Date(value) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : "";
+  // Dates are shown in India time (UTC+5:30), the same as they are saved.
+  return d && !Number.isNaN(d.getTime())
+    ? new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    : "";
 };
 
 async function changeSubscriptionPlan(ctx, x) {
@@ -407,24 +410,33 @@ async function changeSubscriptionPlan(ctx, x) {
     <FormModal
       title={`Change plan for ${x.company || "this company"}`}
       submit="Save" onClose={close}
-      intro="The company moves to the new plan straight away. No payment is taken or refunded."
+      intro="Changes apply straight away. No payment is taken or refunded. The custom price is what this company pays when it renews; leave it empty to use the plan's normal price."
       values={{
         planId: String(plans.find((p) => p.name === x.plan)?.id || plans[0].id),
+        startsAt: dateInput(x.startsAt),
         endsAt: dateInput(x.endsAt),
+        customPrice: x.customPrice ?? "",
         status: x.status
       }}
       fields={[
         { name: "planId", label: "Plan", type: "select", full: true,
           options: plans.map((p) => [String(p.id), `${p.name} · ${rupees(p.price, p.currency)} / ${p.billing || "month"}`]) },
+        { name: "startsAt", label: "Plan starts on", type: "date" },
         { name: "endsAt", label: "Plan ends on", type: "date" },
+        { name: "customPrice", label: "Custom price for this company (₹)", type: "number", min: 0, step: "0.01", ph: "Plan price" },
         { name: "status", label: "Status", type: "select", options: SUB_STATUS }
       ]}
       onSubmit={async (d) => {
+        if (d.startsAt && d.endsAt && d.endsAt <= d.startsAt) {
+          throw new Error("The end date must be after the start date.");
+        }
         await api(`/admin/hire/subscriptions/${x.id}`, {
           method: "PATCH",
           body: {
             planId: Number(d.planId),
             status: d.status,
+            customPrice: d.customPrice === "" ? null : Number(d.customPrice),
+            ...(d.startsAt ? { startsAt: `${d.startsAt}T00:00:00+05:30` } : {}),
             ...(d.endsAt ? { endsAt: `${d.endsAt}T23:59:59+05:30` } : {})
           }
         });
@@ -455,7 +467,10 @@ const subscriptionsCfg = {
     { h: "Plan", render: (x) => (
       <>
         <span>{x.plan || "—"}</span>
-        <small>{rupees(x.price, x.currency)}{x.billing ? ` / ${x.billing}` : ""}</small>
+        <small>
+          {rupees(x.price, x.currency)}{x.billing ? ` / ${x.billing}` : ""}
+          {x.customPrice !== null && x.customPrice !== undefined ? " · custom price" : ""}
+        </small>
       </>
     ) },
     { h: "Started", render: (x) => fmtDate(x.startsAt) },

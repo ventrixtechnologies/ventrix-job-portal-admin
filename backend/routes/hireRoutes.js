@@ -103,7 +103,9 @@ function subscriptionDto(s) {
     company: s.company?.name || "",
     companyId: s.company?.id || pick(s, "company_id"),
     plan: s.plan?.name || "",
-    price: money(s.plan?.price),
+    planPrice: money(s.plan?.price),
+    customPrice: s.custom_price === null || s.custom_price === undefined ? null : money(s.custom_price),
+    price: s.custom_price === null || s.custom_price === undefined ? money(s.plan?.price) : money(s.custom_price),
     currency: s.plan?.currency || "INR",
     billing: s.plan?.billing_cycle || "",
     status: s.status || "pending",
@@ -266,6 +268,21 @@ router.patch("/subscriptions/:id", wrap(async (req, res) => {
     const planId = idParam(req.body.planId);
     if (!planId) return fail(res, 400, "Choose a valid plan.");
     body.plan_id = planId;
+  }
+  if (req.body?.startsAt) {
+    const startsAt = new Date(req.body.startsAt);
+    if (Number.isNaN(startsAt.getTime())) return fail(res, 400, "Enter a valid start date.");
+    body.starts_at = startsAt.toISOString();
+  }
+  if (req.body?.customPrice !== undefined) {
+    const raw = req.body.customPrice;
+    if (raw === null || raw === "") {
+      body.custom_price = null;
+    } else {
+      const price = Number(raw);
+      if (!Number.isFinite(price) || price < 0) return fail(res, 400, "Enter a valid custom price.");
+      body.custom_price = price;
+    }
   }
   if (req.body?.endsAt) {
     const endsAt = new Date(req.body.endsAt);
