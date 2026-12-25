@@ -103,9 +103,7 @@ function subscriptionDto(s) {
     company: s.company?.name || "",
     companyId: s.company?.id || pick(s, "company_id"),
     plan: s.plan?.name || "",
-    planPrice: money(s.plan?.price),
-    customPrice: s.custom_price === null || s.custom_price === undefined ? null : money(s.custom_price),
-    price: s.custom_price === null || s.custom_price === undefined ? money(s.plan?.price) : money(s.custom_price),
+    price: money(s.plan?.price),
     currency: s.plan?.currency || "INR",
     billing: s.plan?.billing_cycle || "",
     status: s.status || "pending",
@@ -269,21 +267,6 @@ router.patch("/subscriptions/:id", wrap(async (req, res) => {
     if (!planId) return fail(res, 400, "Choose a valid plan.");
     body.plan_id = planId;
   }
-  if (req.body?.startsAt) {
-    const startsAt = new Date(req.body.startsAt);
-    if (Number.isNaN(startsAt.getTime())) return fail(res, 400, "Enter a valid start date.");
-    body.starts_at = startsAt.toISOString();
-  }
-  if (req.body?.customPrice !== undefined) {
-    const raw = req.body.customPrice;
-    if (raw === null || raw === "") {
-      body.custom_price = null;
-    } else {
-      const price = Number(raw);
-      if (!Number.isFinite(price) || price < 0) return fail(res, 400, "Enter a valid custom price.");
-      body.custom_price = price;
-    }
-  }
   if (req.body?.endsAt) {
     const endsAt = new Date(req.body.endsAt);
     if (Number.isNaN(endsAt.getTime())) return fail(res, 400, "Enter a valid end date.");
@@ -314,36 +297,36 @@ router.get("/plans", wrap(async (req, res) => {
       billing: p.billing_cycle || "",
       maxJobs: p.max_active_jobs,
       maxUsers: p.max_users,
+      offerPrice: p.offer_price === null || p.offer_price === undefined ? null : money(p.offer_price),
+      offerEndsAt: p.offer_ends_at || null,
       status: p.is_active === false ? "inactive" : "active",
       createdAt: pick(p, "createdAt", "created_at")
     }))
   });
 }));
 
-router.patch("/plans/:id", wrap(async (req, res) => {
-  const id = idParam(req.params.id);
-  if (!id) return fail(res, 400, "Invalid plan.");
-  const b = req.body || {};
+// Turns the admin form into Hire's plan fields. Returns an error message or the body.
+function planBody(b) {
   const body = {};
   if (b.name !== undefined) {
     const name = String(b.name || "").trim();
-    if (!name) return fail(res, 400, "Plan name cannot be empty.");
+    if (!name) return "Plan name cannot be empty.";
     body.name = name.slice(0, 100);
   }
   if (b.description !== undefined) body.description = String(b.description || "").slice(0, 1000);
   if (b.price !== undefined) {
     const price = Number(b.price);
-    if (!Number.isFinite(price) || price < 0) return fail(res, 400, "Enter a valid price.");
+    if (!Number.isFinite(price) || price < 0) return "Enter a valid price.";
     body.price = price;
   }
   if (b.billing !== undefined) {
-    if (!["monthly", "yearly"].includes(b.billing)) return fail(res, 400, "Billing must be monthly or yearly.");
+    if (!["monthly", "yearly"].includes(b.billing)) return "Billing must be monthly or yearly.";
     body.billing_cycle = b.billing;
   }
   for (const [from, to] of [["maxJobs", "max_active_jobs"], ["maxUsers", "max_users"]]) {
     if (b[from] !== undefined && b[from] !== "") {
       const value = Number(b[from]);
-      if (!Number.isInteger(value) || value < -1) return fail(res, 400, "Limits must be whole numbers (-1 = unlimited).");
+      if (!Number.isInteger(value) || value < -1) return "Limits must be whole numbers (-1 = unlimited).";
       body[to] = value;
     }
   }
@@ -352,9 +335,51 @@ router.patch("/plans/:id", wrap(async (req, res) => {
     body.features = list.map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
   }
   if (b.status !== undefined) {
-    if (!["active", "inactive"].includes(b.status)) return fail(res, 400, "Status must be active or inactive.");
+    if (!["active", "inactive"].includes(b.status)) return "Status must be active or inactive.";
     body.is_active = b.status === "active";
   }
+  // Offer price until a date; empty fields remove the offer.
+  if (b.offerPrice !== undefined) {
+    if (b.offerPrice === null || b.offerPrice === "") {
+      body.offer_price = null;
+      body.offer_ends_at = null;
+    } else {
+      const offer = Number(b.offerPrice);
+      if (!Number.isFinite(offer) || offer < 0) return "Enter a valid offer price.";
+      const endsAt = new Date(b.offerEndsAt || "");
+      if (!b.offerEndsAt || Number.isNaN(endsAt.getTime())) return "Choose the date the offer ends.";
+      body.offer_price = offer;
+      body.offer_ends_at = endsAt.toISOString();
+    }
+  }
+  return body;
+}
+
+router.post("/plans", wrap(async (req, res) => {
+  const b = req.body || {};
+  const name = String(b.name || "").trim();
+  if (!name) return fail(res, 400, "Plan name is required.");
+  if (b.price === undefined || b.price === "") return fail(res, 400, "Enter a valid price.");
+  const body = planBody(b);
+  if (typeof body === "string") return fail(res, 400, body);
+  body.slug = String(b.slug || name).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
+  if (!body.slug) return fail(res, 400, "Enter a plan name with letters or numbers.");
+  if (body.offer_price === null) {
+    delete body.offer_price;
+    delete body.offer_ends_at;
+  }
+  const data = await hire(req, "/plans", { method: "POST", body });
+  if (body.is_active === false && data.plan?.id) {
+    await hire(req, `/plans/${data.plan.id}`, { method: "PATCH", body: { is_active: false } });
+  }
+  res.status(201).json({ success: true, item: data.plan || null });
+}));
+
+router.patch("/plans/:id", wrap(async (req, res) => {
+  const id = idParam(req.params.id);
+  if (!id) return fail(res, 400, "Invalid plan.");
+  const body = planBody(req.body || {});
+  if (typeof body === "string") return fail(res, 400, body);
   if (!Object.keys(body).length) return fail(res, 400, "There is nothing to update.");
   const data = await hire(req, `/plans/${id}`, { method: "PATCH", body });
   res.json({ success: true, item: data.plan || { id } });

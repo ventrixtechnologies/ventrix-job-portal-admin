@@ -387,10 +387,7 @@ const SUB_STATUS = [["active", "Active"], ["pending", "Pending"], ["cancelled", 
 
 const dateInput = (value) => {
   const d = value ? new Date(value) : null;
-  // Dates are shown in India time (UTC+5:30), the same as they are saved.
-  return d && !Number.isNaN(d.getTime())
-    ? new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10)
-    : "";
+  return d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : "";
 };
 
 async function changeSubscriptionPlan(ctx, x) {
@@ -410,33 +407,24 @@ async function changeSubscriptionPlan(ctx, x) {
     <FormModal
       title={`Change plan for ${x.company || "this company"}`}
       submit="Save" onClose={close}
-      intro="Changes apply straight away. No payment is taken or refunded. The custom price is what this company pays when it renews; leave it empty to use the plan's normal price."
+      intro="The company moves to the new plan straight away. No payment is taken or refunded."
       values={{
         planId: String(plans.find((p) => p.name === x.plan)?.id || plans[0].id),
-        startsAt: dateInput(x.startsAt),
         endsAt: dateInput(x.endsAt),
-        customPrice: x.customPrice ?? "",
         status: x.status
       }}
       fields={[
         { name: "planId", label: "Plan", type: "select", full: true,
           options: plans.map((p) => [String(p.id), `${p.name} · ${rupees(p.price, p.currency)} / ${p.billing || "month"}`]) },
-        { name: "startsAt", label: "Plan starts on", type: "date" },
         { name: "endsAt", label: "Plan ends on", type: "date" },
-        { name: "customPrice", label: "Custom price for this company (₹)", type: "number", min: 0, step: "0.01", ph: "Plan price" },
         { name: "status", label: "Status", type: "select", options: SUB_STATUS }
       ]}
       onSubmit={async (d) => {
-        if (d.startsAt && d.endsAt && d.endsAt <= d.startsAt) {
-          throw new Error("The end date must be after the start date.");
-        }
         await api(`/admin/hire/subscriptions/${x.id}`, {
           method: "PATCH",
           body: {
             planId: Number(d.planId),
             status: d.status,
-            customPrice: d.customPrice === "" ? null : Number(d.customPrice),
-            ...(d.startsAt ? { startsAt: `${d.startsAt}T00:00:00+05:30` } : {}),
             ...(d.endsAt ? { endsAt: `${d.endsAt}T23:59:59+05:30` } : {})
           }
         });
@@ -467,10 +455,7 @@ const subscriptionsCfg = {
     { h: "Plan", render: (x) => (
       <>
         <span>{x.plan || "—"}</span>
-        <small>
-          {rupees(x.price, x.currency)}{x.billing ? ` / ${x.billing}` : ""}
-          {x.customPrice !== null && x.customPrice !== undefined ? " · custom price" : ""}
-        </small>
+        <small>{rupees(x.price, x.currency)}{x.billing ? ` / ${x.billing}` : ""}</small>
       </>
     ) },
     { h: "Started", render: (x) => fmtDate(x.startsAt) },
@@ -546,9 +531,31 @@ export const HirePaymentsView = () => <ListPage cfg={paymentsCfg} />;
 
 const limit = (n) => (n === -1 || n === null || n === undefined ? "Unlimited" : num(n));
 
+// An offer runs from now until offerEndsAt; after that the normal price applies.
+const offerRunning = (x) =>
+  x.offerPrice !== null && x.offerPrice !== undefined && x.offerEndsAt &&
+  new Date(x.offerEndsAt).getTime() > Date.now() && Number(x.offerPrice) < Number(x.price);
+
+const offerEndLabel = (value) => {
+  const d = value ? new Date(value) : null;
+  return d && !Number.isNaN(d.getTime())
+    ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })
+    : "—";
+};
+
+// Date input value (YYYY-MM-DD) in India time.
+const istDateInput = (value) => {
+  const d = value ? new Date(value) : null;
+  return d && !Number.isNaN(d.getTime())
+    ? new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    : "";
+};
+
 const plansCfg = {
   path: "/admin/hire/plans", noun: "plans", heading: "Plans",
   hint: "Subscription plans companies can buy on Ventrix Hire.",
+  headerBtn: "Add plan",
+  onHeader: (ctx) => editPlan(ctx, null),
   emptyText: "No plans have been created yet.",
   filters: [searchFilter("Search plan", ["name", "slug"])],
   stats: (r) => [
@@ -557,7 +564,22 @@ const plansCfg = {
   ],
   cols: (ctx) => [
     { h: "Plan", render: (x) => <PersonCell name={x.name} email={x.slug} /> },
-    { h: "Price", render: (x) => `${rupees(x.price, x.currency)}${x.billing ? ` / ${x.billing}` : ""}` },
+    { h: "Price", render: (x) => {
+      const per = x.billing ? ` / ${x.billing}` : "";
+      if (!offerRunning(x)) return `${rupees(x.price, x.currency)}${per}`;
+      return (
+        <>
+          {rupees(x.offerPrice, x.currency)}{per}
+          <small>until {offerEndLabel(x.offerEndsAt)}, then {rupees(x.price, x.currency)}</small>
+        </>
+      );
+    } },
+    { h: "Offer", render: (x) =>
+      x.offerPrice === null || x.offerPrice === undefined
+        ? "No offer"
+        : offerRunning(x)
+          ? <Badge value="active" />
+          : `Ended ${offerEndLabel(x.offerEndsAt)}` },
     { h: "Active jobs", render: (x) => limit(x.maxJobs) },
     { h: "HR users", render: (x) => limit(x.maxUsers) },
     { h: "Status", render: (x) => <Badge value={x.status} /> },
@@ -570,24 +592,33 @@ const plansCfg = {
 };
 export const HirePlansView = () => <ListPage cfg={plansCfg} />;
 
+// Add a plan (x = null) or edit one.
 function editPlan(ctx, x) {
+  const isNew = !x;
   ctx.open((close) => (
     <FormModal
-      title={`Edit ${x.name}`} submit="Save plan" onClose={close}
-      intro="A new price applies to the next payment. Companies that already paid keep their current period."
+      title={isNew ? "Add plan" : `Edit ${x.name}`} submit="Save plan" onClose={close}
+      intro={
+        "A new price applies to the next payment. Companies that already paid keep their current period. " +
+        "Set an offer price and the date it ends: companies pay the offer price until then, and the normal price from that date."
+      }
       values={{
-        name: x.name,
-        price: x.price,
-        billing: x.billing || "monthly",
-        maxJobs: x.maxJobs ?? -1,
-        maxUsers: x.maxUsers ?? -1,
-        status: x.status,
-        description: x.description,
-        features: (x.features || []).join("\n")
+        name: x?.name || "",
+        price: x?.price ?? "",
+        offerPrice: x?.offerPrice ?? "",
+        offerEndsAt: istDateInput(x?.offerEndsAt),
+        billing: x?.billing || "monthly",
+        maxJobs: x?.maxJobs ?? -1,
+        maxUsers: x?.maxUsers ?? -1,
+        status: x?.status || "active",
+        description: x?.description || "",
+        features: (x?.features || []).join("\n")
       }}
       fields={[
         { name: "name", label: "Plan name", required: true, maxLength: 100 },
-        { name: "price", label: "Price (₹)", type: "number", required: true, min: 0, step: "0.01" },
+        { name: "price", label: "Normal price (₹)", type: "number", required: true, min: 0, step: "0.01" },
+        { name: "offerPrice", label: "Offer price (₹, empty = no offer)", type: "number", min: 0, step: "0.01", ph: "No offer" },
+        { name: "offerEndsAt", label: "Offer ends on (normal price from this date)", type: "date" },
         { name: "billing", label: "Billing", type: "select", options: [["monthly", "Monthly"], ["yearly", "Yearly"]] },
         { name: "status", label: "Status", type: "select", options: [["active", "Active (on sale)"], ["inactive", "Inactive (hidden)"]] },
         { name: "maxJobs", label: "Active jobs limit (-1 = unlimited)", type: "number", min: -1, step: "1" },
@@ -596,15 +627,24 @@ function editPlan(ctx, x) {
         { name: "features", label: "Features (one per line)", type: "textarea", full: true, max: 4000 }
       ]}
       onSubmit={async (d) => {
-        await api(`/admin/hire/plans/${x.id}`, {
-          method: "PATCH",
-          body: {
-            ...d,
-            price: Number(d.price),
-            features: d.features.split("\n").map((f) => f.trim()).filter(Boolean)
-          }
+        const hasOffer = d.offerPrice !== "" && d.offerPrice !== null;
+        if (hasOffer && !d.offerEndsAt) throw new Error("Choose the date the offer ends.");
+        if (hasOffer && Number(d.offerPrice) >= Number(d.price)) {
+          throw new Error("The offer price must be lower than the normal price.");
+        }
+        const body = {
+          ...d,
+          price: Number(d.price),
+          offerPrice: hasOffer ? Number(d.offerPrice) : null,
+          offerEndsAt: hasOffer ? `${d.offerEndsAt}T00:00:00+05:30` : null,
+          features: d.features.split("\n").map((f) => f.trim()).filter(Boolean)
+        };
+        if (isNew && !hasOffer) delete body.offerPrice;
+        await api(isNew ? "/admin/hire/plans" : `/admin/hire/plans/${x.id}`, {
+          method: isNew ? "POST" : "PATCH",
+          body
         });
-        ctx.ui.toast("Plan saved");
+        ctx.ui.toast(isNew ? "Plan added" : "Plan saved");
         await ctx.reload(true);
       }}
     />
