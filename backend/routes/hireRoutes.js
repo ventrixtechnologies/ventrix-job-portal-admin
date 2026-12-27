@@ -385,20 +385,83 @@ router.patch("/plans/:id", wrap(async (req, res) => {
   res.json({ success: true, item: data.plan || { id } });
 }));
 
+// Tickets companies submit from the Customer Support page in Ventrix Hire.
+const QUERY_STATUS = ["new", "contacted", "follow_up", "converted", "closed"];
+
+function queryDto(q) {
+  return {
+    id: q.id,
+    ticket: q.ticket_number || `#${q.id}`,
+    subject: q.subject || "",
+    description: q.description || "",
+    name: q.customer_name || "",
+    email: q.email || "",
+    phone: q.phone_number || "",
+    company: q.company_name || "",
+    category: q.category || "",
+    department: q.department || "",
+    priority: q.priority || "medium",
+    status: q.status || "new",
+    reply: q.admin_reply || "",
+    repliedAt: q.replied_at || null,
+    createdAt: pick(q, "createdAt", "created_at")
+  };
+}
+
 router.get("/support", wrap(async (req, res) => {
-  const data = await hire(req, "/support");
-  res.json({ success: true, items: (data.tickets || []).map(ticketDto) });
+  const data = await hire(req, "/support/queries");
+  res.json({ success: true, items: (data.queries || []).map(queryDto) });
 }));
 
 router.patch("/support/:id", wrap(async (req, res) => {
   const id = idParam(req.params.id);
   const status = req.body?.status;
   if (!id) return fail(res, 400, "Invalid ticket.");
-  if (!["open", "in_progress", "resolved"].includes(status)) {
-    return fail(res, 400, "Status must be open, in progress or resolved.");
-  }
-  const data = await hire(req, `/support/${id}`, { method: "PATCH", body: { status } });
-  res.json({ success: true, item: ticketDto(data.ticket || { id, status }) });
+  if (!QUERY_STATUS.includes(status)) return fail(res, 400, "Invalid ticket status.");
+  const data = await hire(req, `/support/queries/${id}`, { method: "PATCH", body: { status } });
+  res.json({ success: true, item: queryDto(data.query || { id, status }) });
+}));
+
+router.post("/support/:id/reply", wrap(async (req, res) => {
+  const id = idParam(req.params.id);
+  if (!id) return fail(res, 400, "Invalid ticket.");
+  const message = String(req.body?.message || "").trim();
+  if (message.length < 2) return fail(res, 400, "Write a reply first.");
+  const status = req.body?.status || "contacted";
+  if (!QUERY_STATUS.includes(status)) return fail(res, 400, "Invalid ticket status.");
+  const data = await hire(req, `/support/queries/${id}/reply`, {
+    method: "POST",
+    body: { message: message.slice(0, 5000), status }
+  });
+  res.json({ success: true, item: queryDto(data.query || { id }) });
+}));
+
+/* ---------- Jobs ---------- */
+
+router.get("/jobs", wrap(async (req, res) => {
+  const data = await hire(req, "/jobs");
+  res.json({
+    success: true,
+    items: (data.jobs || []).map((j) => ({
+      id: j.id,
+      title: j.title || "",
+      company: j.company?.name || "",
+      companyEmail: j.company?.email || "",
+      department: j.department || "",
+      location: j.location || "",
+      type: j.job_type || "",
+      status: j.status || "",
+      applications: Number(j.applications_count) || 0,
+      createdAt: pick(j, "createdAt", "created_at")
+    }))
+  });
+}));
+
+router.delete("/jobs/:id", wrap(async (req, res) => {
+  const id = idParam(req.params.id);
+  if (!id) return fail(res, 400, "Invalid job.");
+  const data = await hire(req, `/jobs/${id}`, { method: "DELETE" });
+  res.json({ success: true, id, applications: data.applications || 0 });
 }));
 
 // Errors from Hire carry a status; show their message instead of a generic one.

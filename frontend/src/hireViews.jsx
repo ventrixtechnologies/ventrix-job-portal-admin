@@ -653,47 +653,136 @@ function editPlan(ctx, x) {
 
 /* ---------- Support ---------- */
 
-const TICKET_STATUS = [["open", "Open"], ["in_progress", "In progress"], ["resolved", "Resolved"]];
+const TICKET_STATUS = [
+  ["new", "New"], ["contacted", "Replied"], ["follow_up", "Follow up"], ["closed", "Closed"]
+];
+const ticketStatusLabel = (v) => (TICKET_STATUS.find(([k]) => k === v) || [v, label(v)])[1];
+
+// Reply to a ticket: the message is emailed to the customer and kept on the ticket.
+function replyToTicket(ctx, x) {
+  ctx.open((close) => (
+    <FormModal
+      title={`Reply to ${x.ticket}`} submit="Send reply" onClose={close}
+      intro={
+        <>
+          <strong>{x.subject}</strong>
+          <div style={{ whiteSpace: "pre-wrap", margin: "6px 0" }}>{x.description}</div>
+          <small>From {x.name || "—"} · {x.email}{x.company ? ` · ${x.company}` : ""}</small>
+          {x.reply && (
+            <div style={{ whiteSpace: "pre-wrap", marginTop: 10 }}>
+              <small><strong>Earlier replies</strong></small>
+              <div><small>{x.reply}</small></div>
+            </div>
+          )}
+        </>
+      }
+      values={{ status: x.status === "new" ? "contacted" : x.status }}
+      fields={[
+        { name: "message", label: `Your reply (emailed to ${x.email})`, type: "textarea", full: true, required: true, max: 5000 },
+        { name: "status", label: "Ticket status after replying", type: "select", options: TICKET_STATUS.filter(([v]) => v !== "new") }
+      ]}
+      onSubmit={async (d) => {
+        await api(`/admin/hire/support/${x.id}/reply`, { method: "POST", body: d });
+        ctx.ui.toast("Reply sent");
+        await ctx.reload(true);
+      }}
+    />
+  ));
+}
 
 const supportCfg = {
   path: "/admin/hire/support", noun: "tickets", heading: "Support tickets",
-  hint: "Help requests from companies using Ventrix Hire.",
+  hint: "Tickets companies submit from Customer Support in Ventrix Hire. New tickets are also emailed to you.",
   emptyText: "Tickets appear here when a company contacts support.",
   filters: [
-    searchFilter("Search subject, company or email", ["subject", "company", "email"]),
+    searchFilter("Search ticket, subject, name or email", ["ticket", "subject", "name", "email", "company"]),
     statusFilter(TICKET_STATUS),
     selectFilter("priority", "Priority", [["all", "All priorities"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], "priority"),
     rangeFilter("createdAt")
   ],
   stats: (r) => [
     ["Tickets", num(r.length), "blue", "▤"],
-    ["Open", num(r.filter((x) => x.status === "open").length), "orange", "◷"],
-    ["In progress", num(r.filter((x) => x.status === "in_progress").length), "blue", "↻"],
-    ["High priority", num(r.filter((x) => x.priority === "high" && x.status !== "resolved").length), "red", "!", "not resolved"]
+    ["New", num(r.filter((x) => x.status === "new").length), "orange", "◷", "waiting for a reply"],
+    ["Replied", num(r.filter((x) => x.status === "contacted" || x.status === "follow_up").length), "blue", "↻"],
+    ["High priority", num(r.filter((x) => x.priority === "high" && x.status !== "closed").length), "red", "!", "not closed"]
   ],
   cols: (ctx) => [
-    { h: "Subject", render: (x) => <PersonCell name={x.subject} email={x.company} /> },
-    { h: "Contact", render: (x) => x.email || "—" },
+    { h: "Ticket", render: (x) => <PersonCell name={x.subject} email={x.ticket} /> },
+    { h: "From", render: (x) => <PersonCell name={x.name || "—"} email={x.email} /> },
     { h: "Priority", render: (x) => label(x.priority) },
     { h: "Created", render: (x) => fmtDate(x.createdAt) },
-    { h: "Status", render: (x) => <Badge value={x.status} /> },
+    { h: "Status", render: (x) => <Badge value={x.status === "new" ? "pending" : x.status === "closed" ? "resolved" : "active"} text={ticketStatusLabel(x.status)} /> },
     { h: "Actions", render: (x) => (
       <Actions>
         <ActionButton onClick={() => ctx.open((close) => (
-          <DetailModal title="Support ticket" onClose={close} rows={[
-            ["Subject", x.subject], ["Company", x.company || "—"], ["Contact", x.email || "—"],
-            ["Priority", label(x.priority)], ["Status", label(x.status)],
+          <DetailModal title={`Ticket ${x.ticket}`} onClose={close} rows={[
+            ["Subject", x.subject], ["From", `${x.name || "—"} · ${x.email}`], ["Phone", x.phone || "—"],
+            ["Company", x.company || "—"], ["Category", x.category || "—"], ["Department", x.department || "—"],
+            ["Priority", label(x.priority)], ["Status", ticketStatusLabel(x.status)],
             ["Created", fmtDateTime(x.createdAt)],
-            ["Message", <span key="m" style={{ whiteSpace: "pre-wrap" }}>{x.description || "—"}</span>]
+            ["Message", <span key="m" style={{ whiteSpace: "pre-wrap" }}>{x.description || "—"}</span>],
+            ["Replies", <span key="r" style={{ whiteSpace: "pre-wrap" }}>{x.reply || "No reply yet"}</span>]
           ]} />
         ))}>View</ActionButton>
-        {TICKET_STATUS.filter(([v]) => v !== x.status).map(([v, text]) => (
-          <ActionButton key={v} onClick={() => setStatus(ctx, {
-            path: `/admin/hire/support/${x.id}`, name: `"${x.subject}"`, from: x.status, to: v
-          })}>{text}</ActionButton>
-        ))}
+        <ActionButton onClick={() => replyToTicket(ctx, x)}>Reply</ActionButton>
+        {x.status !== "closed" ? (
+          <ActionButton onClick={() => setStatus(ctx, {
+            path: `/admin/hire/support/${x.id}`, name: `Ticket ${x.ticket}`, from: x.status, to: "closed"
+          })}>Close</ActionButton>
+        ) : (
+          <ActionButton onClick={() => setStatus(ctx, {
+            path: `/admin/hire/support/${x.id}`, name: `Ticket ${x.ticket}`, from: x.status, to: "follow_up"
+          })}>Reopen</ActionButton>
+        )}
       </Actions>
     ) }
   ]
 };
 export const HireSupportView = () => <ListPage cfg={supportCfg} />;
+
+/* ---------- Jobs ---------- */
+
+async function deleteHireJob(ctx, x) {
+  const ok = await ctx.ui.confirm({
+    title: "Delete this job?",
+    message:
+      `"${x.title}" from ${x.company || "this company"} will be permanently removed from Ventrix Hire` +
+      (x.applications ? `, with its ${x.applications} application${x.applications === 1 ? "" : "s"} and interviews` : "") +
+      ". It also disappears from the Job Portal on its next sync. This cannot be undone.",
+    label: "Delete job", danger: true
+  });
+  if (!ok) return;
+  mutate(ctx, () => api(`/admin/hire/jobs/${x.id}`, { method: "DELETE" }), "Job deleted");
+}
+
+const HIRE_JOB_STATUS = [["active", "Active"], ["draft", "Draft"], ["closed", "Closed"]];
+
+const jobsCfg = {
+  path: "/admin/hire/jobs", noun: "jobs", heading: "Jobs on Ventrix Hire",
+  hint: "Every job companies have posted. Deleting a job also removes its applications.",
+  emptyText: "Jobs appear here when companies post them.",
+  filters: [
+    searchFilter("Search job, company or location", ["title", "company", "location", "department"]),
+    statusFilter(HIRE_JOB_STATUS),
+    rangeFilter("createdAt")
+  ],
+  stats: (r) => [
+    ["Jobs", num(r.length), "blue", "▤"],
+    ["Active", num(r.filter((x) => x.status === "active").length), "green", "✓"],
+    ["Applications", num(r.reduce((t, x) => t + (x.applications || 0), 0)), "orange", "◉"]
+  ],
+  cols: (ctx) => [
+    { h: "Job", render: (x) => <PersonCell name={x.title} email={x.department} /> },
+    { h: "Company", render: (x) => <PersonCell name={x.company || "—"} email={x.companyEmail} /> },
+    { h: "Location", render: (x) => x.location || "—" },
+    { h: "Applications", render: (x) => num(x.applications) },
+    { h: "Posted", render: (x) => fmtDate(x.createdAt) },
+    { h: "Status", render: (x) => <Badge value={x.status} /> },
+    { h: "Actions", render: (x) => (
+      <Actions>
+        <ActionButton danger onClick={() => deleteHireJob(ctx, x)}>Delete</ActionButton>
+      </Actions>
+    ) }
+  ]
+};
+export const HireJobsView = () => <ListPage cfg={jobsCfg} />;

@@ -256,10 +256,10 @@ const TONE = {
   approved: "green"
 };
 
-export function Badge({ value }) {
+export function Badge({ value, text }) {
   return (
     <span className={c(`status s-${TONE[String(value).toLowerCase()] || "gray"}`)}>
-      {label(value)}
+      {text || label(value)}
     </span>
   );
 }
