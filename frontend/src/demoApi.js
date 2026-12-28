@@ -152,6 +152,11 @@ export async function demoRequest(path, { method = "GET", body } = {}, storedUse
     if (method !== "GET") fail("Ventrix Hire is not available in demo mode.");
     return { success: true, connected: false, items: [], stats: {}, recentCompanies: [], recentPayments: [] };
   }
+  if (p === "/admin/support" || p.startsWith("/admin/support/")) {
+    // Demo mode keeps no tickets.
+    if (method !== "GET") fail("Support tickets are not available in demo mode.");
+    return { success: true, items: [] };
+  }
   if (!m) fail("Route not found.");
 
   const [, coll, id] = m;

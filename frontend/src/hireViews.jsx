@@ -17,10 +17,10 @@ const rupees = (amount, currency = "INR") =>
 const statusFilter = (opts) =>
   selectFilter("status", "Status", [["all", "All statuses"], ...opts], "status");
 
-async function setStatus(ctx, { path, name, from, to, danger }) {
+async function setStatus(ctx, { path, name, from, to, danger, app = "Ventrix Hire" }) {
   const ok = await ctx.ui.confirm({
     title: `Change status to ${label(to)}?`,
-    message: `${name} will change from ${label(from)} to ${label(to)} in Ventrix Hire.`,
+    message: `${name} will change from ${label(from)} to ${label(to)} in ${app}.`,
     label: `Set ${label(to)}`,
     danger
   });
@@ -659,7 +659,7 @@ const TICKET_STATUS = [
 const ticketStatusLabel = (v) => (TICKET_STATUS.find(([k]) => k === v) || [v, label(v)])[1];
 
 // Reply to a ticket: the message is emailed to the customer and kept on the ticket.
-function replyToTicket(ctx, x) {
+function replyToTicket(ctx, x, base = "/admin/hire/support") {
   ctx.open((close) => (
     <FormModal
       title={`Reply to ${x.ticket}`} submit="Send reply" onClose={close}
@@ -682,7 +682,7 @@ function replyToTicket(ctx, x) {
         { name: "status", label: "Ticket status after replying", type: "select", options: TICKET_STATUS.filter(([v]) => v !== "new") }
       ]}
       onSubmit={async (d) => {
-        await api(`/admin/hire/support/${x.id}/reply`, { method: "POST", body: d });
+        await api(`${base}/${x.id}/reply`, { method: "POST", body: d });
         ctx.ui.toast("Reply sent");
         await ctx.reload(true);
       }}
@@ -690,10 +690,12 @@ function replyToTicket(ctx, x) {
   ));
 }
 
-const supportCfg = {
-  path: "/admin/hire/support", noun: "tickets", heading: "Support tickets",
-  hint: "Tickets companies submit from Customer Support in Ventrix Hire. New tickets are also emailed to you.",
-  emptyText: "Tickets appear here when a company contacts support.",
+// One ticket list for both apps: Ventrix Hire (companies) and the job portal
+// (job seekers). Only the API path and the wording differ.
+const supportCfg = ({ path, app, hint, emptyText }) => ({
+  path, noun: "tickets", heading: "Support tickets",
+  hint,
+  emptyText,
   filters: [
     searchFilter("Search ticket, subject, name or email", ["ticket", "subject", "name", "email", "company"]),
     statusFilter(TICKET_STATUS),
@@ -724,21 +726,34 @@ const supportCfg = {
             ["Replies", <span key="r" style={{ whiteSpace: "pre-wrap" }}>{x.reply || "No reply yet"}</span>]
           ]} />
         ))}>View</ActionButton>
-        <ActionButton onClick={() => replyToTicket(ctx, x)}>Reply</ActionButton>
+        <ActionButton onClick={() => replyToTicket(ctx, x, path)}>Reply</ActionButton>
         {x.status !== "closed" ? (
           <ActionButton onClick={() => setStatus(ctx, {
-            path: `/admin/hire/support/${x.id}`, name: `Ticket ${x.ticket}`, from: x.status, to: "closed"
+            path: `${path}/${x.id}`, name: `Ticket ${x.ticket}`, from: x.status, to: "closed", app
           })}>Close</ActionButton>
         ) : (
           <ActionButton onClick={() => setStatus(ctx, {
-            path: `/admin/hire/support/${x.id}`, name: `Ticket ${x.ticket}`, from: x.status, to: "follow_up"
+            path: `${path}/${x.id}`, name: `Ticket ${x.ticket}`, from: x.status, to: "follow_up", app
           })}>Reopen</ActionButton>
         )}
       </Actions>
     ) }
   ]
-};
-export const HireSupportView = () => <ListPage cfg={supportCfg} />;
+});
+
+const hireSupportCfg = supportCfg({
+  path: "/admin/hire/support", app: "Ventrix Hire",
+  hint: "Tickets companies submit from Customer Support in Ventrix Hire. New tickets are also emailed to you.",
+  emptyText: "Tickets appear here when a company contacts support."
+});
+export const HireSupportView = () => <ListPage cfg={hireSupportCfg} />;
+
+const portalSupportCfg = supportCfg({
+  path: "/admin/support", app: "the job portal",
+  hint: "Tickets job seekers submit from Support tickets on the job portal. New tickets are also emailed to you, and your replies are emailed to the job seeker.",
+  emptyText: "Tickets appear here when a job seeker submits one."
+});
+export const PortalSupportView = () => <ListPage cfg={portalSupportCfg} />;
 
 /* ---------- Jobs ---------- */
 

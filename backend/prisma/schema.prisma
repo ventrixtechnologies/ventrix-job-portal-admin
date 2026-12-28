@@ -226,3 +226,26 @@ model SalaryInsight {
   id     String @id
   userId String
 }
+
+// Help requests job seekers send from Support tickets. The admin panel reads
+// and answers them.
+model SupportTicket {
+  id           String    @id @default(cuid())
+  ticketNumber String    @unique @db.VarChar(30)
+  userId       String?
+  name         String    @db.VarChar(120)
+  email        String    @db.VarChar(191)
+  phone        String?   @db.VarChar(20)
+  category     String    @db.VarChar(80)
+  subject      String    @db.VarChar(200)
+  description  String    @db.Text
+  priority     String    @default("medium") @db.VarChar(10)
+  status       String    @default("new") @db.VarChar(20)
+  adminReply   String?   @db.Text
+  repliedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}

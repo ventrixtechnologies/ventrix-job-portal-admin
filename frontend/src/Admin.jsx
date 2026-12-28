@@ -12,7 +12,8 @@ import {
 } from "./views.jsx";
 import {
   HireDashboardView, HireCompaniesView, HireUsersView, HireSubscriptionsView,
-  HireJobsView, HirePaymentsView, HirePlansView, HireSupportView, HireVerificationsView
+  HireJobsView, HirePaymentsView, HirePlansView, HireSupportView, HireVerificationsView,
+  PortalSupportView
 } from "./hireViews.jsx";
 
 const PAGES = [
@@ -24,6 +25,8 @@ const PAGES = [
     sub: "Schedule interviews and track completed and cancelled ones." },
   { path: "applications", icon: "▤", name: "Applications", title: "Applications",
     sub: "See every application and update its hiring status." },
+  { path: "support", icon: "?", name: "Support", title: "Support tickets",
+    sub: "Help requests from job seekers." },
   { path: "settings", icon: "⚙", name: "Settings", title: "Settings", sub: "Manage your admin account and security." }
 ];
 
@@ -211,6 +214,7 @@ function AdminShell({ user, onLogout }) {
           <Route path="jobs" element={<JobsView />} />
           <Route path="interviews" element={<InterviewsView />} />
           <Route path="applications" element={<ApplicationsView />} />
+          <Route path="support" element={<PortalSupportView />} />
           <Route path="settings" element={<SettingsView user={user} onLogout={onLogout} />} />
           <Route path="hire" element={<Navigate to="/hire/dashboard" replace />} />
           <Route path="hire/dashboard" element={<HireDashboardView />} />

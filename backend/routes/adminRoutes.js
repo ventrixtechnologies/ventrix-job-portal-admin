@@ -2,6 +2,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const { prisma } = require("../config/db");
 const { authenticateAdminToken } = require("../middleware/adminAuth");
+const { sendSupportReplyEmail } = require("../services/emailService");
 
 const router = express.Router();
 
@@ -820,6 +821,89 @@ router.patch("/interviews/:id", wrap(async (req, res) => {
     throw error;
   }
   res.json({ success: true, item: interviewDto(interview) });
+}));
+
+/* ------------------------------------------------------------------ */
+/* Support tickets (sent by job seekers from Support tickets)          */
+/* ------------------------------------------------------------------ */
+
+const TICKET_STATUS = ["new", "contacted", "follow_up", "closed"];
+
+function ticketDto(t) {
+  return {
+    id: t.id,
+    ticket: t.ticketNumber,
+    name: t.name,
+    email: t.email,
+    phone: t.phone || "",
+    category: t.category,
+    subject: t.subject,
+    description: t.description,
+    priority: t.priority,
+    status: t.status,
+    reply: t.adminReply || "",
+    repliedAt: t.repliedAt,
+    createdAt: t.createdAt
+  };
+}
+
+router.get("/support", wrap(async (req, res) => {
+  const tickets = await prisma.supportTicket.findMany({
+    orderBy: { createdAt: "desc" },
+    take: LIST_LIMIT
+  });
+  res.json({ success: true, items: tickets.map(ticketDto) });
+}));
+
+router.patch("/support/:id", wrap(async (req, res) => {
+  const status = req.body?.status;
+  if (!TICKET_STATUS.includes(status)) return fail(res, 400, "Invalid ticket status.");
+  try {
+    const ticket = await prisma.supportTicket.update({
+      where: { id: req.params.id },
+      data: { status }
+    });
+    res.json({ success: true, item: ticketDto(ticket) });
+  } catch (error) {
+    if (error.code === "P2025") return fail(res, 404, "Ticket not found.");
+    throw error;
+  }
+}));
+
+// Email the reply to the job seeker and keep it on the ticket, where they
+// can also read it under Support tickets.
+router.post("/support/:id/reply", wrap(async (req, res) => {
+  const message = String(req.body?.message || "").trim().slice(0, 5000);
+  if (message.length < 2) return fail(res, 400, "Write a reply first.");
+  const status = req.body?.status || "contacted";
+  if (!TICKET_STATUS.includes(status) || status === "new") {
+    return fail(res, 400, "Invalid ticket status.");
+  }
+
+  const ticket = await prisma.supportTicket.findUnique({ where: { id: req.params.id } });
+  if (!ticket) return fail(res, 404, "Ticket not found.");
+
+  try {
+    await sendSupportReplyEmail({ ticket, message });
+  } catch (error) {
+    console.error("Support reply email failed:", error.message);
+    return fail(res, 502, "The reply email could not be sent, so the reply was not saved. Please try again.");
+  }
+
+  const stamp = new Date().toLocaleString("en-IN", {
+    day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
+    timeZone: "Asia/Kolkata"
+  });
+  const entry = `${stamp}\n${message}`;
+  const updated = await prisma.supportTicket.update({
+    where: { id: ticket.id },
+    data: {
+      adminReply: ticket.adminReply ? `${ticket.adminReply}\n\n${entry}` : entry,
+      repliedAt: new Date(),
+      status
+    }
+  });
+  res.json({ success: true, item: ticketDto(updated) });
 }));
 
 /* ------------------------------------------------------------------ */
