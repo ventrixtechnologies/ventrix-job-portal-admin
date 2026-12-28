@@ -337,7 +337,7 @@ export const HireVerificationsView = () => <ListPage cfg={verificationsCfg} />;
 
 const HIRE_ROLES = [
   ["recruiter", "Recruiter"], ["company_admin", "Company admin"],
-  ["telecaller", "Telecaller"], ["admin", "Admin"]
+  ["telecaller", "Telecaller"], ["candidate", "Candidate"], ["admin", "Admin"]
 ];
 
 async function deleteHireUser(ctx, x) {
@@ -352,7 +352,7 @@ async function deleteHireUser(ctx, x) {
 
 const usersCfg = {
   path: "/admin/hire/users", noun: "users", heading: "Ventrix Hire users",
-  hint: "Recruiters and company admins on Ventrix Hire. Job seekers are on the Job Portal side.",
+  hint: "Every account on Ventrix Hire: recruiters, company admins and candidates.",
   emptyText: "Users appear here after they sign up on Ventrix Hire.",
   filters: [
     searchFilter("Search name, email or company", ["name", "email", "company"]),
@@ -362,7 +362,7 @@ const usersCfg = {
   stats: (r) => [
     ["Users", num(r.length), "blue", "◉"],
     ["Recruiters", num(r.filter((x) => x.role === "recruiter").length), "purple", "▣"],
-    ["Company admins", num(r.filter((x) => x.role === "company_admin").length), "blue", "◉"],
+    ["Candidates", num(r.filter((x) => x.role === "candidate").length), "blue", "◉"],
     ["Companies", num(new Set(r.map((x) => x.company).filter(Boolean)).size), "green", "▣"]
   ],
   cols: (ctx) => [

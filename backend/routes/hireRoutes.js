@@ -221,15 +221,14 @@ router.patch("/companies/:id", wrap(async (req, res) => {
   res.json({ success: true, item: companyDto(data.company || {}) });
 }));
 
-// HR team accounts only. Candidates on Hire are job seekers from the job portal,
-// so they are managed on the Job Portal side.
-const HR_ROLES = new Set(["recruiter", "company_admin", "telecaller", "admin"]);
+// Every Ventrix Hire account, including candidate accounts, so an admin can
+// find and delete any email that blocks a new signup.
 
 router.get("/users", wrap(async (req, res) => {
   const data = await hire(req, "/users");
   res.json({
     success: true,
-    items: (data.users || []).filter((u) => HR_ROLES.has(u.role)).map((u) => ({
+    items: (data.users || []).map((u) => ({
       id: u.id,
       name: u.name || "",
       email: u.email || "",
