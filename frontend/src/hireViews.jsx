@@ -272,10 +272,45 @@ function rejectCompany(ctx, x) {
   ));
 }
 
+async function remindUnverified(ctx) {
+  let preview;
+  try {
+    preview = await api("/admin/hire/verifications/reminders");
+  } catch (error) {
+    ctx.ui.toast(error.message || "Could not load the list.", "error");
+    return;
+  }
+  if (!preview.count) {
+    ctx.ui.toast("Every active company has verified or is waiting for review. Nobody to remind.");
+    return;
+  }
+  const names = preview.recipients.slice(0, 5).map((x) => x.companyName || x.email).join(", ");
+  const more = preview.count > 5 ? ` and ${preview.count - 5} more` : "";
+  const ok = await ctx.ui.confirm({
+    title: `Email ${preview.count} HR user${preview.count === 1 ? "" : "s"}?`,
+    message:
+      `${preview.companies} compan${preview.companies === 1 ? "y has" : "ies have"} not verified yet (${names}${more}). ` +
+      "Each HR user gets an email asking them to log in and enter their GSTIN or Udyam number. " +
+      "Deactivated companies, companies waiting for review and companies with a plan are left out.",
+    label: "Send emails"
+  });
+  if (!ok) return;
+  try {
+    const r = await api("/admin/hire/verifications/reminders", { method: "POST", body: {} });
+    ctx.ui.toast(r.failed?.length
+      ? `Sent ${r.sent} of ${r.total}. ${r.failed.length} failed: ${r.failed.map((f) => f.email).join(", ")}`
+      : `Reminder sent to ${r.sent} HR user${r.sent === 1 ? "" : "s"}.`);
+  } catch (error) {
+    ctx.ui.toast(error.message || "Sending failed.", "error");
+  }
+}
+
 const verificationsCfg = {
   path: "/admin/hire/verifications", noun: "verification requests", heading: "Company verification",
   hint: "Companies must be verified before they can pay. GSTINs that pass the checks are approved automatically; Udyam numbers need you to check them on the Udyam portal.",
   emptyText: "Requests appear here when new companies sign up.",
+  headerBtn: "Email unverified companies",
+  onHeader: (ctx) => remindUnverified(ctx),
   filters: [
     searchFilter("Search company, HR, GSTIN or Udyam", ["name", "email", "hrName", "hrEmail", "gstin", "udyam"]),
     statusFilter(VERIFY_STATUS),

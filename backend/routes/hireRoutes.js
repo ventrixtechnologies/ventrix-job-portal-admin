@@ -495,6 +495,22 @@ router.get("/verifications", wrap(async (req, res) => {
   res.json({ success: true, items: (data.verifications || []).map(verificationDto) });
 }));
 
+// Remind companies that haven't verified: preview the list, then send.
+router.get("/verifications/reminders", wrap(async (req, res) => {
+  const data = await hire(req, "/company-verifications/reminders");
+  res.json({
+    success: true,
+    count: data.count || 0,
+    companies: data.companies || 0,
+    recipients: data.recipients || []
+  });
+}));
+
+router.post("/verifications/reminders", wrap(async (req, res) => {
+  const data = await hire(req, "/company-verifications/reminders", { method: "POST", body: {} });
+  res.json({ success: true, total: data.total || 0, sent: data.sent || 0, failed: data.failed || [] });
+}));
+
 router.patch("/verifications/:companyId", wrap(async (req, res) => {
   const id = idParam(req.params.companyId);
   const status = req.body?.status;
